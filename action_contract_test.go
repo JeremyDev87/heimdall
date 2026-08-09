@@ -60,6 +60,30 @@ func TestCompositeActionContract(t *testing.T) {
 	if !slices.Equal(sortedKeys(metadata.Outputs), expectedOutputs) {
 		t.Fatalf("outputs=%v, want %v", sortedKeys(metadata.Outputs), expectedOutputs)
 	}
+	descriptionMarkers := map[string][]string{
+		"artifacts-dir":   {"runner_temp", "empty or incomplete", "early blocked"},
+		"evidence-digest": {"evidence.json", "semantic_digest", "empty"},
+		"report-digest":   {"report.json", "semantic_digest", "empty"},
+	}
+	for output, markers := range descriptionMarkers {
+		description := strings.ToLower(metadata.Outputs[output].Description)
+		for _, marker := range markers {
+			if !strings.Contains(description, marker) {
+				t.Errorf("%s description %q does not explain %q", output, metadata.Outputs[output].Description, marker)
+			}
+		}
+	}
+	for output, forbiddenMarkers := range map[string][]string{
+		"evidence-digest": {"report output", "report.json"},
+		"report-digest":   {"evidence.json"},
+	} {
+		description := strings.ToLower(metadata.Outputs[output].Description)
+		for _, marker := range forbiddenMarkers {
+			if strings.Contains(description, marker) {
+				t.Errorf("%s description incorrectly attributes the value via %q: %q", output, marker, metadata.Outputs[output].Description)
+			}
+		}
+	}
 	step := metadata.Runs.Steps[0]
 	if step.ID != "evaluate" || step.Shell != "bash" || !strings.Contains(step.Run, "run-action.sh") {
 		t.Fatalf("unexpected action step: %#v", step)

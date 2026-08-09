@@ -14,13 +14,13 @@ outputs:
     description: Original Heimdall verdict exit code, or the action setup error code.
     value: ${{ steps.evaluate.outputs['exit-code'] }}
   artifacts-dir:
-    description: RUNNER_TEMP directory containing evidence.json, report.json, and report.md.
+    description: RUNNER_TEMP directory used for published evidence.json, report.json, and report.md; it may be empty or incomplete when evaluation stops before artifact publication, such as early BLOCKED.
     value: ${{ steps.evaluate.outputs['artifacts-dir'] }}
   evidence-digest:
-    description: Evidence semantic digest from report output.
+    description: Top-level semantic_digest from evidence.json; empty when evidence is not published.
     value: ${{ steps.evaluate.outputs['evidence-digest'] }}
   report-digest:
-    description: Report semantic digest from report output.
+    description: Top-level semantic_digest from report.json; empty when the report is not published.
     value: ${{ steps.evaluate.outputs['report-digest'] }}
   binary-path:
     description: Path to the verified downloaded Heimdall binary.
