@@ -39,6 +39,41 @@ En Linux amd64 usa `ARCHIVE=heimdall_0.1.0_linux_amd64.tar.gz` en su lugar. La v
 
 El workflow demuestra la igualdad de bytes entre los artefactos del draft y los assets subidos por ese release run hosted. No se promete que una reconstrucción local con otro Go toolchain sea byte-identical; la autoridad de la release es el checksum publicado.
 
+## Reusable GitHub Action
+
+Fija la composite Action a un commit exacto, no a una branch o tag mutable. Después de hacer checkout del target controlado por el propietario en `GITHUB_WORKSPACE`, la Action descarga por HTTPS el binary inmutable y fijo `v0.1.0`, verifica el checksum, los members del archive, la version y el commit, y ejecuta el manifest relativo al workspace sin requerir Go setup.
+
+```yaml
+- name: Evaluate trusted-local harness
+  id: heimdall
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+```
+
+El único input es `manifest`; su valor predeterminado es `.heimdall-eval.yaml` y debe ser un POSIX path relativo al workspace que se resuelva como un regular file no symlink dentro de `GITHUB_WORKSPACE`. Los runner tuples compatibles son exactamente `Linux/X64` y `macOS/ARM64`.
+
+La Action conserva la semántica de los verdicts de Heimdall: `PASS=0`, `FAIL=1`, `BLOCKED=2` e `INCONCLUSIVE=3`. Los fallos de setup, download, provenance, path o artifact validation emiten `ACTION_ERROR` y terminan con `125`; un exit inesperado del binary fuera de `0..3` emite `ACTION_ERROR` y conserva ese exit code. De forma predeterminada, cualquier resultado distinto de PASS hace fallar el step. Si un workflow necesita inspeccionar todos los verdicts, continúa solo el step de la Action y exige el resultado explícitamente:
+
+```yaml
+- name: Evaluate and expose every verdict
+  id: heimdall
+  continue-on-error: true
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+- name: Enforce Heimdall verdict
+  if: always()
+  env:
+    HEIMDALL_STATE: ${{ steps.heimdall.outputs.state }}
+    HEIMDALL_EXIT: ${{ steps.heimdall.outputs['exit-code'] }}
+  run: test "$HEIMDALL_STATE" = PASS && test "$HEIMDALL_EXIT" = 0
+```
+
+Los outputs son `state`, `exit-code`, `artifacts-dir`, `evidence-digest`, `report-digest`, `binary-path`, `binary-version` y `binary-commit`. Cuando termina la artifact publication, `artifacts-dir` es un directorio temporal del runner que contiene `evidence.json`, `report.json` y `report.md`; `evidence-digest` es el `semantic_digest` de nivel superior de `evidence.json`, y `report-digest` es el `semantic_digest` de nivel superior de `report.json`. Un resultado early `BLOCKED` anterior a la publicación puede dejar el directorio vacío o incompleto y ambos digest outputs vacíos. Los runner-local paths no son almacenamiento duradero; una vez publicados los artifacts, `report.json` es la autoridad del machine verdict. `continue-on-error` solo permite observar el resultado y no debe convertir un verdict distinto de PASS en acceptance.
+
+Esta ruta sigue siendo ejecución `trusted-local`, no un sandbox. La Action no bloquea el acceso a network ni escrituras arbitrarias en el host, no aprueba findings, no hace deploy y no realiza transiciones de estado externas. Úsala solo con targets controlados por el propietario.
+
 ## Compilar desde el código fuente
 
 Requisito: Go 1.26 o posterior. Heimdall no tiene una dependencia de runtime de Python ni de `uv`; un target command puede requerir de forma independiente el intérprete declarado en su manifest.
@@ -175,4 +210,4 @@ El código fuente de Heimdall usa la [MIT License](LICENSE). La release binaria 
 
 ## Trabajo pendiente
 
-Un reusable GitHub Action que consuma el contrato de release inmutable verificado queda como trabajo posterior. Container isolation, automatic approval, deployment y numeric scoring están fuera del alcance de este MVP.
+La reusable GitHub Action ya consume el contrato de release inmutable verificado. Container isolation, automatic approval, deployment y numeric scoring siguen fuera del alcance de este MVP.

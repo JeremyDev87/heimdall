@@ -39,6 +39,41 @@ Linux amd64 请改为设置 `ARCHIVE=heimdall_0.1.0_linux_amd64.tar.gz`。输出
 
 workflow 证明 hosted release run 中 draft artifact 与远程上传 asset 的 byte equality。使用不同 Go toolchain 的本地重建不保证 byte-identical；release 的权威是已发布的 checksum。
 
+## Reusable GitHub Action
+
+请将 composite Action 固定到精确 commit，而不是可移动的 branch 或 tag。先把 owner-controlled target checkout 到 `GITHUB_WORKSPACE`，Action 再通过 HTTPS 下载固定且不可变的 `v0.1.0` binary，验证 archive checksum、member、version 和 commit，然后无需设置 Go 即可运行 workspace-relative manifest。
+
+```yaml
+- name: Evaluate trusted-local harness
+  id: heimdall
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+```
+
+唯一的 input 是 `manifest`，默认值为 `.heimdall-eval.yaml`。它必须是 workspace-relative POSIX path，并解析为 `GITHUB_WORKSPACE` 内非 symlink 的 regular file。支持的 runner tuple 仅为 `Linux/X64` 和 `macOS/ARM64`。
+
+Action 保留 Heimdall verdict 语义：`PASS=0`、`FAIL=1`、`BLOCKED=2`、`INCONCLUSIVE=3`。Action setup、download、provenance、path 或 artifact validation 失败会输出 `ACTION_ERROR` 并以 `125` 退出；若 binary 意外返回 `0..3` 之外的 exit code，则输出 `ACTION_ERROR` 并保留该 exit code。默认情况下，所有非 PASS 结果都会使 step 失败。若 workflow 需要检查每个 verdict，请只让 Action step 继续，并显式强制最终结果：
+
+```yaml
+- name: Evaluate and expose every verdict
+  id: heimdall
+  continue-on-error: true
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+- name: Enforce Heimdall verdict
+  if: always()
+  env:
+    HEIMDALL_STATE: ${{ steps.heimdall.outputs.state }}
+    HEIMDALL_EXIT: ${{ steps.heimdall.outputs['exit-code'] }}
+  run: test "$HEIMDALL_STATE" = PASS && test "$HEIMDALL_EXIT" = 0
+```
+
+Output 包括 `state`、`exit-code`、`artifacts-dir`、`evidence-digest`、`report-digest`、`binary-path`、`binary-version` 和 `binary-commit`。Artifact publication 完成后，`artifacts-dir` 是包含 `evidence.json`、`report.json` 与 `report.md` 的 runner 临时目录；`evidence-digest` 是 `evidence.json` 顶层的 `semantic_digest`，`report-digest` 是 `report.json` 顶层的 `semantic_digest`。Publication 前的 early `BLOCKED` 结果可能使该目录为空或不完整，两个 digest output 也可能为空。Runner-local path 不是持久存储；完成 publication 后，machine verdict 的权威来源是 `report.json`。`continue-on-error` 仅用于观察，不能把非 PASS verdict 转换为 acceptance。
+
+此路径仍是 `trusted-local` execution，而不是 sandbox。Action 不会阻止 network 或任意 host write，也不会批准 finding、deploy 或执行外部状态转换。它只能用于 owner-controlled target。
+
 ## 从源码构建
 
 要求：Go 1.26 或更高版本。Heimdall 本身没有 Python 或 `uv` runtime dependency，但 target command 可能需要 manifest 声明的 interpreter。
@@ -175,4 +210,4 @@ Heimdall source code 使用 [MIT License](LICENSE)。不可变的 `v0.1.0` binar
 
 ## 后续工作
 
-消费已验证 immutable release contract 的 reusable GitHub Action 属于后续工作。Container isolation、automatic approval、deployment 和 numeric scoring 不在本 MVP 范围内。
+Reusable GitHub Action 现在会消费已验证的 immutable release contract。Container isolation、automatic approval、deployment 和 numeric scoring 仍不在本 MVP 范围内。

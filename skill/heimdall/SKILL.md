@@ -1,7 +1,7 @@
 ---
 name: heimdall
 description: Use when evaluating a trusted local agent harness with Heimdall.
-version: 0.3.2
+version: 0.3.3
 author: Heimdall contributors
 license: MIT
 metadata:
@@ -15,6 +15,32 @@ metadata:
 Use this Skill to invoke the deterministic Heimdall Go binary. The Skill is an orchestration
 surface, not the scoring authority. `report.json` produced by the Eval Core owns the machine
 verdict.
+
+## GitHub Actions consumer path
+
+In a GitHub workflow, first check out the owner-controlled target into `GITHUB_WORKSPACE`, then pin the composite Action to the reviewed implementation commit:
+
+```yaml
+- name: Evaluate trusted-local harness
+  id: heimdall
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+```
+
+The Action accepts only the workspace-relative `manifest` input (default `.heimdall-eval.yaml`),
+supports `Linux/X64` and `macOS/ARM64`, downloads and verifies the fixed immutable `v0.1.0`
+release, and requires no Go setup. It preserves `PASS=0`, `FAIL=1`, `BLOCKED=2`, and
+`INCONCLUSIVE=3`; setup, download, provenance, path, and artifact-validation failures emit
+`ACTION_ERROR=125`, while an unexpected binary exit outside `0..3` preserves that exit code. Its outputs are `state`,
+`exit-code`, `artifacts-dir`, `evidence-digest`, `report-digest`, `binary-path`, `binary-version`,
+and `binary-commit`. After artifact publication, `artifacts-dir` contains `evidence.json`,
+`report.json`, and `report.md`; `evidence-digest` is the top-level `semantic_digest` from
+`evidence.json`, and `report-digest` is the top-level `semantic_digest` from `report.json`. An early
+`BLOCKED` before publication may leave the directory empty or incomplete and both digest outputs
+empty. Runner-local artifact and binary paths are temporary; when published, `report.json` owns the
+machine verdict. If `continue-on-error` is used to inspect non-PASS outputs, a later explicit gate
+must still reject every state other than `PASS`; it is not acceptance authority.
 
 ## Procedure
 
