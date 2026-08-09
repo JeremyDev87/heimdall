@@ -2,6 +2,8 @@ package heimdallassets_test
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -92,6 +94,37 @@ func TestCompositeActionPinsReleaseAndExposesOnlyContractInputs(t *testing.T) {
 		if strings.Contains(text, forbidden) {
 			t.Errorf("run-action.sh exposes forbidden input %q", forbidden)
 		}
+	}
+}
+
+func TestCompositeActionExtractsEvidenceSemanticDigest(t *testing.T) {
+	raw, err := os.ReadFile("scripts/run-action.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var assignments []string
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(line, "evidence_digest=") {
+			assignments = append(assignments, line)
+		}
+	}
+	if len(assignments) != 1 {
+		t.Fatalf("evidence-digest assignments=%d, want exactly 1", len(assignments))
+	}
+
+	artifactsDir := t.TempDir()
+	evidence := []byte("{\n  \"policy\": {\n    \"digest\": \"policy-digest\"\n  },\n  \"semantic_digest\": \"evidence-semantic-digest\"\n}\n")
+	if err := os.WriteFile(filepath.Join(artifactsDir, "evidence.json"), evidence, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command("bash", "-c", assignments[0]+"\nprintf '%s' \"$evidence_digest\"")
+	command.Env = append(os.Environ(), "artifacts_dir="+artifactsDir)
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("run evidence-digest extraction: %v: %s", err, output)
+	}
+	if string(output) != "evidence-semantic-digest" {
+		t.Fatalf("evidence-digest=%q, want top-level semantic digest", output)
 	}
 }
 

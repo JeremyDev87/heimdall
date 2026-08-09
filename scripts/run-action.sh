@@ -136,7 +136,7 @@ for artifact in evidence.json report.json report.md; do
 done
 
 state=$(sed -n 's/.*"state":[[:space:]]*"\([^"]*\)".*/\1/p' "$artifacts_dir/report.json" | head -n 1)
-evidence_digest=$(sed -n 's/.*"digest":[[:space:]]*"\([^"]*\)".*/\1/p' "$artifacts_dir/evidence.json" | head -n 1)
+evidence_digest=$(sed -n 's/.*"semantic_digest":[[:space:]]*"\([^"]*\)".*/\1/p' "$artifacts_dir/evidence.json" | head -n 1)
 report_digest=$(sed -n 's/.*"semantic_digest":[[:space:]]*"\([^"]*\)".*/\1/p' "$artifacts_dir/report.json" | head -n 1)
 case "$state" in
   PASS|FAIL|BLOCKED|INCONCLUSIVE) ;;
