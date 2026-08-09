@@ -39,6 +39,41 @@ Linux amd64 では `ARCHIVE=heimdall_0.1.0_linux_amd64.tar.gz` に設定して�
 
 workflow は hosted release run における draft artifact と remote asset の byte equality を証明します。異なる Go toolchain で作ったローカル再ビルドが byte-identical になる保証はありません。release の権威は公開 checksum です。
 
+## Reusable GitHub Action
+
+Composite Action は移動する branch や tag ではなく、正確な commit に固定してください。owner-controlled target を `GITHUB_WORKSPACE` に checkout した後、Action は固定された immutable `v0.1.0` binary を HTTPS でダウンロードし、archive checksum、member、version、commit を検証してから、Go setup なしで workspace-relative manifest を実行します。
+
+```yaml
+- name: Evaluate trusted-local harness
+  id: heimdall
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+```
+
+唯一の input は `manifest` で、既定値は `.heimdall-eval.yaml` です。`GITHUB_WORKSPACE` 内の symlink ではない regular file に解決される workspace-relative POSIX path でなければなりません。対応する runner tuple は `Linux/X64` と `macOS/ARM64` のみです。
+
+Action は Heimdall の verdict semantics を維持します: `PASS=0`、`FAIL=1`、`BLOCKED=2`、`INCONCLUSIVE=3`。Action setup、download、provenance、path、artifact validation の失敗は `ACTION_ERROR` を出力して `125` で終了し、binary が `0..3` 以外の予期しない exit code を返した場合は `ACTION_ERROR` とその exit code を維持します。既定では、PASS 以外の結果はすべて step を失敗させます。workflow がすべての verdict を調べる必要がある場合は Action step のみを継続し、結果を明示的に強制してください。
+
+```yaml
+- name: Evaluate and expose every verdict
+  id: heimdall
+  continue-on-error: true
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+- name: Enforce Heimdall verdict
+  if: always()
+  env:
+    HEIMDALL_STATE: ${{ steps.heimdall.outputs.state }}
+    HEIMDALL_EXIT: ${{ steps.heimdall.outputs['exit-code'] }}
+  run: test "$HEIMDALL_STATE" = PASS && test "$HEIMDALL_EXIT" = 0
+```
+
+Output は `state`、`exit-code`、`artifacts-dir`、`evidence-digest`、`report-digest`、`binary-path`、`binary-version`、`binary-commit` です。Artifact publication が完了すると、`artifacts-dir` は `evidence.json`、`report.json`、`report.md` を含む runner の一時ディレクトリになり、`evidence-digest` は `evidence.json` 最上位の `semantic_digest`、`report-digest` は `report.json` 最上位の `semantic_digest` になります。Publication 前の early `BLOCKED` では、ディレクトリが空または不完全で、2つの digest output も空の場合があります。Runner-local path は永続ストレージではなく、publication 完了後の machine verdict の権威は `report.json` です。`continue-on-error` は観測手段にすぎず、PASS 以外の verdict を acceptance に変えてはいけません。
+
+この経路も sandbox ではなく `trusted-local` execution です。Action は network や任意の host write を防止せず、finding の承認、deploy、外部状態遷移を実行しません。owner-controlled target にのみ使用してください。
+
 ## ソースからビルドする
 
 要件: Go 1.26 以上。Heimdall 自体に Python や `uv` の runtime dependency はありません。ただし target command は manifest に宣言された interpreter を別途必要とする場合があります。
@@ -175,4 +210,4 @@ Heimdall source code は [MIT License](LICENSE) です。immutable `v0.1.0` bina
 
 ## 今後の作業
 
-検証済み immutable release contract を利用する reusable GitHub Action は後続作業です。Container isolation、automatic approval、deployment、numeric scoring はこの MVP の範囲外です。
+Reusable GitHub Action は現在、検証済み immutable release contract を利用します。Container isolation、automatic approval、deployment、numeric scoring は引き続きこの MVP の範囲外です。

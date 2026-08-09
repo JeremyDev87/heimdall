@@ -39,6 +39,41 @@ Linux amd64에서는 `ARCHIVE=heimdall_0.1.0_linux_amd64.tar.gz`로 설정하십
 
 Workflow는 hosted release run에서 draft artifact와 원격 업로드 asset의 byte equality를 증명합니다. 다른 Go toolchain으로 만든 로컬 재빌드가 byte-identical하다는 보장은 없습니다. release의 권위는 published checksum입니다.
 
+## Reusable GitHub Action
+
+Composite Action은 이동하는 branch나 tag가 아니라 정확한 commit으로 고정해 사용하십시오. owner-controlled target을 `GITHUB_WORKSPACE`에 checkout한 뒤 Action은 고정된 immutable `v0.1.0` binary를 HTTPS로 내려받아 archive checksum, member, version, commit을 검증하고 Go setup 없이 workspace-relative manifest를 실행합니다.
+
+```yaml
+- name: Evaluate trusted-local harness
+  id: heimdall
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+```
+
+유일한 input은 `manifest`이며 기본값은 `.heimdall-eval.yaml`입니다. 이 값은 `GITHUB_WORKSPACE` 내부의 symlink가 아닌 regular file로 해석되는 workspace-relative POSIX path여야 합니다. 지원 runner tuple은 정확히 `Linux/X64`와 `macOS/ARM64`입니다.
+
+Action은 Heimdall verdict 의미를 그대로 보존합니다: `PASS=0`, `FAIL=1`, `BLOCKED=2`, `INCONCLUSIVE=3`. Action setup, download, provenance, path, artifact validation 실패는 `ACTION_ERROR`를 내보내고 `125`로 종료하며, `0..3` 밖의 예기치 않은 binary exit는 `ACTION_ERROR`와 해당 exit code를 그대로 보존합니다. 기본적으로 비-PASS 결과는 모두 step을 실패시킵니다. 모든 verdict의 output을 확인해야 한다면 Action step만 계속 진행하고 결과를 명시적으로 강제하십시오.
+
+```yaml
+- name: Evaluate and expose every verdict
+  id: heimdall
+  continue-on-error: true
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+- name: Enforce Heimdall verdict
+  if: always()
+  env:
+    HEIMDALL_STATE: ${{ steps.heimdall.outputs.state }}
+    HEIMDALL_EXIT: ${{ steps.heimdall.outputs['exit-code'] }}
+  run: test "$HEIMDALL_STATE" = PASS && test "$HEIMDALL_EXIT" = 0
+```
+
+Output은 `state`, `exit-code`, `artifacts-dir`, `evidence-digest`, `report-digest`, `binary-path`, `binary-version`, `binary-commit`입니다. Artifact publication이 완료되면 `artifacts-dir`는 `evidence.json`, `report.json`, `report.md`를 담는 runner 임시 디렉터리이며, `evidence-digest`는 `evidence.json` 최상위 `semantic_digest`, `report-digest`는 `report.json` 최상위 `semantic_digest`입니다. Publication 전의 early `BLOCKED` 결과에서는 디렉터리가 비어 있거나 불완전하고 두 digest output도 비어 있을 수 있습니다. Runner-local path는 영구 저장소가 아니며, publication이 완료된 경우 machine verdict의 권위는 `report.json`입니다. `continue-on-error`는 관찰 수단일 뿐 비-PASS verdict를 acceptance로 바꾸지 않습니다.
+
+이 경로도 sandbox가 아닌 `trusted-local` 실행입니다. Action은 network나 임의 host write를 차단하지 않고 finding 승인, deploy, 외부 상태 전이를 수행하지 않습니다. owner-controlled target에만 사용하십시오.
+
 ## 소스에서 빌드하기
 
 요구사항: Go 1.26 이상. Heimdall 자체는 Python이나 `uv` runtime dependency가 없습니다. 단, target command는 manifest에 선언한 interpreter를 별도로 요구할 수 있습니다.
@@ -175,4 +210,4 @@ Heimdall source code는 [MIT License](LICENSE)입니다. immutable `v0.1.0` bina
 
 ## Deferred work
 
-검증된 immutable release contract를 소비하는 reusable GitHub Action은 후속 작업입니다. Container isolation, automatic approval, deployment, numeric scoring은 이 MVP의 범위 밖입니다.
+Reusable GitHub Action은 이제 검증된 immutable release contract를 소비합니다. Container isolation, automatic approval, deployment, numeric scoring은 이 MVP의 범위 밖입니다.

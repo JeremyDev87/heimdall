@@ -39,6 +39,41 @@ For Linux amd64, set `ARCHIVE=heimdall_0.1.0_linux_amd64.tar.gz` instead. The re
 
 The workflow proves byte equality between the draft artifacts and the assets uploaded by that hosted release run. A local rebuild made with a different Go toolchain is not promised to be byte-identical; use the published checksums as the release authority.
 
+## Reusable GitHub Action
+
+Use the composite Action from an exact commit, not a moving branch or tag. After checking out the owner-controlled target into `GITHUB_WORKSPACE`, it downloads the fixed immutable `v0.1.0` binary over HTTPS, verifies the archive checksum, members, version, and commit, then runs the workspace-relative manifest without requiring Go setup.
+
+```yaml
+- name: Evaluate trusted-local harness
+  id: heimdall
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+```
+
+The only input is `manifest`; it defaults to `.heimdall-eval.yaml` and must be a workspace-relative POSIX path that resolves to a non-symlink regular file inside `GITHUB_WORKSPACE`. Supported runner tuples are exactly `Linux/X64` and `macOS/ARM64`.
+
+The Action preserves Heimdall verdict semantics: `PASS=0`, `FAIL=1`, `BLOCKED=2`, and `INCONCLUSIVE=3`. Action setup, download, provenance, path, or artifact-validation failures emit `ACTION_ERROR` and exit `125`; an unexpected binary exit outside `0..3` emits `ACTION_ERROR` while preserving that exit code. By default every non-PASS result fails the step. If a workflow needs to inspect every verdict, continue the Action step and enforce the result explicitly:
+
+```yaml
+- name: Evaluate and expose every verdict
+  id: heimdall
+  continue-on-error: true
+  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  with:
+    manifest: .heimdall-eval.yaml
+- name: Enforce Heimdall verdict
+  if: always()
+  env:
+    HEIMDALL_STATE: ${{ steps.heimdall.outputs.state }}
+    HEIMDALL_EXIT: ${{ steps.heimdall.outputs['exit-code'] }}
+  run: test "$HEIMDALL_STATE" = PASS && test "$HEIMDALL_EXIT" = 0
+```
+
+Outputs are `state`, `exit-code`, `artifacts-dir`, `evidence-digest`, `report-digest`, `binary-path`, `binary-version`, and `binary-commit`. When artifact publication completes, `artifacts-dir` is a runner-temporary directory containing `evidence.json`, `report.json`, and `report.md`; `evidence-digest` is the top-level `semantic_digest` from `evidence.json`, and `report-digest` is the top-level `semantic_digest` from `report.json`. An early `BLOCKED` result before publication may leave the directory empty or incomplete and both digest outputs empty; runner-local paths are not durable storage. When published, `report.json` is the machine-verdict authority. `continue-on-error` is only an observation mechanism and must not convert a non-PASS verdict into acceptance.
+
+This remains `trusted-local` execution, not a sandbox. The Action does not block network or arbitrary host writes, approve findings, deploy, or perform any external state transition. Use it only for owner-controlled targets.
+
 ## Build from source
 
 Requirements: Go 1.26 or newer. Heimdall itself has no Python or `uv` runtime dependency. A target command may independently require the interpreter declared in its manifest.
@@ -175,4 +210,4 @@ Heimdall source code is licensed under the [MIT License](LICENSE). The immutable
 
 ## Deferred work
 
-A reusable GitHub Action remains a follow-up that consumes the proven immutable release contract. Container isolation, automatic approval, deployment, and numeric scoring remain outside this MVP.
+The reusable GitHub Action now consumes the proven immutable release contract. Container isolation, automatic approval, deployment, and numeric scoring remain outside this MVP.
