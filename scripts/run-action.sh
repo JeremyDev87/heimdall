@@ -103,7 +103,7 @@ if ! tar -xzf "$archive" -C "$install_dir"; then
 fi
 [ -x "$binary" ] || fail_action 'release binary is missing or not executable'
 
-version_json=$($binary version 2>/dev/null) || fail_action 'release binary version command failed'
+version_json=$("$binary" version 2>/dev/null) || fail_action 'release binary version command failed'
 printf '%s' "$version_json" | grep -F '"version":"0.1.0"' >/dev/null || fail_action 'release binary version mismatch'
 printf '%s' "$version_json" | grep -F "\"commit\":\"$RELEASE_COMMIT\"" >/dev/null || fail_action 'release binary commit mismatch'
 printf '%s' "$version_json" | grep -Eq '"build_date":"[^"]+"' || fail_action 'release binary build date is missing'
@@ -111,7 +111,7 @@ binary_version=$RELEASE_VERSION
 binary_commit=$RELEASE_COMMIT
 
 set +e
-binary_output=$($binary check "$manifest_real" --out "$artifacts_dir" 2>"$install_dir/heimdall.stderr")
+binary_output=$("$binary" check "$manifest_real" --out "$artifacts_dir" 2>"$install_dir/heimdall.stderr")
 verdict=$?
 set -e
 printf '%s\n' "$binary_output"

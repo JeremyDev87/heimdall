@@ -36,6 +36,18 @@ jobs:
           test -n "$REPORT_DIGEST"
           test "$VERSION" = 0.1.0
           test "$COMMIT" = 1cc04368aebe25d459cc65796855a9f3e9ce3338
+      - name: RUNNER_TEMP path with spaces
+        env:
+          INPUT_MANIFEST: fixtures/pass/eval.yaml
+          ACTION_RUNNER_TEMP: ${{ runner.temp }}/heimdall action temp
+          ACTION_OUTPUTS: ${{ runner.temp }}/heimdall action outputs
+        run: |
+          set -euo pipefail
+          mkdir -p "$ACTION_RUNNER_TEMP"
+          : > "$ACTION_OUTPUTS"
+          RUNNER_TEMP="$ACTION_RUNNER_TEMP" GITHUB_OUTPUT="$ACTION_OUTPUTS" bash scripts/run-action.sh
+          grep -Fx 'state=PASS' "$ACTION_OUTPUTS"
+          grep -Fx 'exit-code=0' "$ACTION_OUTPUTS"
       - id: fail
         name: FAIL exit and output preservation
         uses: ./
