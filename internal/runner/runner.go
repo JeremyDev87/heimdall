@@ -1,9 +1,9 @@
 package runner
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"hash"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,7 +55,8 @@ func Run(spec *contract.Spec, workspace string) (map[string]any, error) {
 		return nil, err
 	}
 
-	var stdout, stderr bytes.Buffer
+	stdout := outputDigest{hash: sha256.New()}
+	stderr := outputDigest{hash: sha256.New()}
 	var exitCode any = nil
 	timedOut, launchError := false, false
 	command := exec.Command(spec.Argv[0], spec.Argv[1:]...)
@@ -108,7 +109,7 @@ func Run(spec *contract.Spec, workspace string) (map[string]any, error) {
 		"target":         map[string]any{"id": spec.TargetID, "digest_before": before, "digest_after": after, "no_write": before == after},
 		"policy":         map[string]any{"id": spec.Policy["id"], "version": spec.Policy["version"], "digest": spec.PolicyDigest},
 		"isolation":      map[string]any{"requested": spec.Isolation, "effective": "temp-copy-sanitized-env", "security_boundary": false},
-		"execution":      map[string]any{"command_digest": commandDigest, "exit_code": exitCode, "timed_out": timedOut, "launch_error": launchError, "stdout": blob(stdout.Bytes()), "stderr": blob(stderr.Bytes())},
+		"execution":      map[string]any{"command_digest": commandDigest, "exit_code": exitCode, "timed_out": timedOut, "launch_error": launchError, "stdout": stdout.receipt(), "stderr": stderr.receipt()},
 		"boundary":       map[string]any{"outside_workspace_write": outsideWrite}, "checks": checks,
 	}
 	digest, err := canonjson.Digest(evidence)
@@ -199,7 +200,18 @@ func environmentList(values map[string]string) []string {
 	}
 	return result
 }
-func blob(data []byte) map[string]any {
-	sum := sha256.Sum256(data)
-	return map[string]any{"sha256": hex.EncodeToString(sum[:]), "size": len(data)}
+
+type outputDigest struct {
+	hash hash.Hash
+	size int64
+}
+
+func (output *outputDigest) Write(data []byte) (int, error) {
+	written, err := output.hash.Write(data)
+	output.size += int64(written)
+	return written, err
+}
+
+func (output *outputDigest) receipt() map[string]any {
+	return map[string]any{"sha256": hex.EncodeToString(output.hash.Sum(nil)), "size": output.size}
 }
