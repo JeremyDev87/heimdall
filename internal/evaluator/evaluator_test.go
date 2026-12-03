@@ -1,7 +1,9 @@
 package evaluator
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,6 +65,36 @@ func TestOutputsValidateAgainstPublicSchemas(t *testing.T) {
 	}
 	if err := schema.Validate("report.v1.json", result.Report); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestEvidenceRecordsMultiChunkStdoutAndStderr(t *testing.T) {
+	fixture, manifest := copyFixture(t, "pass")
+	const repetitions = 20_000
+	script := fmt.Sprintf(`from pathlib import Path
+import sys
+for _ in range(%d):
+    sys.stdout.buffer.write(b"out\n")
+    sys.stderr.buffer.write(b"error\n")
+Path("result.txt").write_bytes(b"ok\n")
+`, repetitions)
+	if err := os.WriteFile(filepath.Join(fixture, "target", "run.py"), []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := Evaluate(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	execution := result.Evidence["execution"].(map[string]any)
+	for stream, chunk := range map[string]string{"stdout": "out\n", "stderr": "error\n"} {
+		t.Run(stream, func(t *testing.T) {
+			expected := []byte(strings.Repeat(chunk, repetitions))
+			assertCanonicalEqual(t, execution[stream], map[string]any{
+				"sha256": fmt.Sprintf("%x", sha256.Sum256(expected)),
+				"size":   len(expected),
+			})
+		})
 	}
 }
 
