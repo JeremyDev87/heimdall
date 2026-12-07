@@ -62,6 +62,7 @@ type workflowConfig struct {
 
 type workflowJob struct {
 	Uses  string         `yaml:"uses"`
+	Needs yaml.Node      `yaml:"needs"`
 	Steps []workflowStep `yaml:"steps"`
 }
 
@@ -151,7 +152,6 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		"goreleaser/goreleaser-action@" + goreleaserSHA,
 		"version: v2.17.1", "args: release --clean",
 		"secrets.RELEASE_ADMIN_TOKEN", "Administration:read", "immutable-releases", "default_branch", "gh release download",
-		"--draft=false", "isImmutable",
 	})
 	raw, err := os.ReadFile(".github/workflows/release.yml")
 	if err != nil {
@@ -159,24 +159,36 @@ func TestReleaseWorkflowContract(t *testing.T) {
 	}
 	text := string(raw)
 	assertOrderedMarkers(t, text, []string{
+		"name: Require exact tag and unused release version",
+		"name: Build draft release",
 		"name: Verify locally built assets",
 		"name: Download and byte-compare draft assets",
-		`gh release view "$GITHUB_REF_NAME" --json assets`,
+		`gh release view "$GITHUB_REF_NAME" --json databaseId,isDraft,isPrerelease`,
 		"gh release download",
 		"cmp dist/checksums.txt",
 		`cmp "$archive"`,
 		"name: Verify byte-matched downloaded runtime",
-		"name: Publish verified immutable release",
-		"gh release edit",
+		"name: Hand off byte-matched draft assets",
+		"name: Verify the same draft assets on macOS",
 	})
-	runtimeStart := strings.Index(text, "name: Verify byte-matched downloaded runtime")
-	publishStart := strings.Index(text, "name: Publish verified immutable release")
-	if runtimeStart < 0 || publishStart <= runtimeStart {
-		t.Fatal("downloaded runtime and publication steps are missing or misordered")
+	for _, forbidden := range []string{"gh release edit", "gh release create", "--draft=false"} {
+		if strings.Contains(text, forbidden) {
+			t.Errorf("draft preparation must not publish a release: %s", forbidden)
+		}
 	}
-	runtimeBlock := text[runtimeStart:publishStart]
-	if strings.Contains(runtimeBlock, "GH_TOKEN") || !strings.Contains(runtimeBlock, "            full") {
-		t.Fatal("byte-matched downloaded runtime must use full verification without GH_TOKEN")
+	var workflow workflowConfig
+	if err := yaml.Unmarshal(raw, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	if workflow.Jobs["verify-macos"].Needs.Value != "prepare-draft" {
+		t.Fatal("macOS verification must consume the prepared draft assets")
+	}
+	if !slices.ContainsFunc(workflow.Jobs["prepare-draft"].Steps, func(step workflowStep) bool {
+		return step.Uses == "actions/upload-artifact@"+uploadSHA
+	}) || !slices.ContainsFunc(workflow.Jobs["verify-macos"].Steps, func(step workflowStep) bool {
+		return step.Uses == "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+	}) {
+		t.Fatal("draft jobs must hand off verified assets through SHA-pinned actions")
 	}
 }
 

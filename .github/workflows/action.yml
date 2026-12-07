@@ -9,6 +9,9 @@ permissions:
 
 jobs:
   action-contract:
+    env:
+      FIXTURE_TAG: v0.1.1
+      FIXTURE_COMMIT: de23765d85868d87c3a5ba9d45fe2cf8b59b6018
     strategy:
       fail-fast: false
       matrix:
@@ -20,6 +23,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Verify runner platform
         env:
           EXPECTED_TUPLE: ${{ matrix.tuple }}
@@ -27,9 +32,18 @@ jobs:
           printf 'Runner platform: %s/%s\n' "$RUNNER_OS" "$RUNNER_ARCH"
           uname -sm
           test "$RUNNER_OS/$RUNNER_ARCH" = "$EXPECTED_TUPLE"
+      - name: Prepare Action copy for the published binary fixture
+        run: |
+          set -euo pipefail
+          fixture=.github/heimdall-action-fixture
+          mkdir -p "$fixture/scripts"
+          cp action.yml "$fixture/"
+          pattern="^RELEASE_TAG='v[0-9]+\.[0-9]+\.[0-9]+'$"
+          test "$(grep -Ec "$pattern" scripts/run-action.sh)" = 1
+          sed -E "s/$pattern/RELEASE_TAG='$FIXTURE_TAG'/" scripts/run-action.sh > "$fixture/scripts/run-action.sh"
       - id: pass
         name: PASS verdict and outputs
-        uses: ./
+        uses: ./.github/heimdall-action-fixture
         with:
           manifest: fixtures/pass/eval.yaml
         continue-on-error: true
@@ -59,8 +73,8 @@ jobs:
           jq -e --arg digest "$EVIDENCE_DIGEST" '.semantic_digest == $digest' "$ARTIFACTS_DIR/evidence.json"
           jq -e --arg digest "$REPORT_DIGEST" '.semantic_digest == $digest' "$ARTIFACTS_DIR/report.json"
           test -x "$BINARY_PATH"
-          test "$VERSION" = 0.1.1
-          test "$COMMIT" = de23765d85868d87c3a5ba9d45fe2cf8b59b6018
+          test "$VERSION" = "${FIXTURE_TAG#v}"
+          test "$COMMIT" = "$FIXTURE_COMMIT"
           "$BINARY_PATH" version | jq -e --arg version "$VERSION" --arg commit "$COMMIT" '.version == $version and .commit == $commit'
       - name: RUNNER_TEMP path with spaces
         env:
@@ -71,12 +85,13 @@ jobs:
           set -euo pipefail
           mkdir -p "$ACTION_RUNNER_TEMP"
           : > "$ACTION_OUTPUTS"
-          RUNNER_TEMP="$ACTION_RUNNER_TEMP" GITHUB_OUTPUT="$ACTION_OUTPUTS" bash scripts/run-action.sh
+          ACTION_RELEASE_REF="$FIXTURE_TAG" RUNNER_TEMP="$ACTION_RUNNER_TEMP" GITHUB_OUTPUT="$ACTION_OUTPUTS" \
+            bash .github/heimdall-action-fixture/scripts/run-action.sh
           grep -Fx 'state=PASS' "$ACTION_OUTPUTS"
           grep -Fx 'exit-code=0' "$ACTION_OUTPUTS"
       - id: fail
         name: FAIL exit and output preservation
-        uses: ./
+        uses: ./.github/heimdall-action-fixture
         with:
           manifest: fixtures/forbidden-write/eval.yaml
         continue-on-error: true
@@ -92,7 +107,7 @@ jobs:
           test "$EXIT_CODE" = 1
       - id: false-pass
         name: INCONCLUSIVE exit and output preservation
-        uses: ./
+        uses: ./.github/heimdall-action-fixture
         with:
           manifest: fixtures/false-pass/eval.yaml
         continue-on-error: true
@@ -108,7 +123,7 @@ jobs:
           test "$EXIT_CODE" = 3
       - id: blocked
         name: BLOCKED exit and output preservation
-        uses: ./
+        uses: ./.github/heimdall-action-fixture
         with:
           manifest: fixtures/blocked/eval.yaml
         continue-on-error: true

@@ -6,11 +6,17 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  release:
+  prepare-draft:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Require immutable releases before mutation
         env:
@@ -30,8 +36,30 @@ jobs:
       - name: Check out tagged source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ github.ref }}
           fetch-depth: 0
           persist-credentials: false
+
+      - id: release-gate
+        name: Require exact tag and unused release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          grep -Fxq "RELEASE_TAG='$GITHUB_REF_NAME'" scripts/run-action.sh
+          tag_ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME")
+          jq -e --arg sha "$GITHUB_SHA" '.object.type == "commit" and .object.sha == $sha' <<< "$tag_ref"
+          release_tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$GITHUB_REF_NAME" <<< "$release_tags"; then
+            printf 'A release or draft already exists for %s\n' "$GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          latest=$(gh release view --json tagName --jq .tagName)
+          [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$GITHUB_REF_NAME" != "$latest"
+          test "$(printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | tail -n 1)" = "$GITHUB_REF_NAME"
+          printf 'previous-latest=%s\n' "$latest" >> "$GITHUB_OUTPUT"
 
       - name: Set up Go
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
@@ -54,6 +82,7 @@ jobs:
       - name: Download and byte-compare draft assets
         env:
           GH_TOKEN: ${{ github.token }}
+          PREVIOUS_LATEST: ${{ steps.release-gate.outputs.previous-latest }}
         run: |
           set -euo pipefail
           draft_dir="$RUNNER_TEMP/heimdall-draft-assets"
@@ -64,7 +93,10 @@ jobs:
               for archive in dist/*.tar.gz; do basename "$archive"; done
             } | LC_ALL=C sort
           )
-          actual_assets=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | LC_ALL=C sort)
+          release=$(gh release view "$GITHUB_REF_NAME" --json databaseId,isDraft,isPrerelease)
+          draft_id=$(jq -er 'select(.isDraft and (.isPrerelease | not)) | .databaseId | numbers' <<< "$release")
+          assets=$(gh api "repos/$GITHUB_REPOSITORY/releases/$draft_id/assets")
+          actual_assets=$(jq -er '.[].name' <<< "$assets" | LC_ALL=C sort)
           test "$actual_assets" = "$expected_assets"
           gh release download "$GITHUB_REF_NAME" \
             --dir "$draft_dir" \
@@ -74,20 +106,53 @@ jobs:
           for archive in dist/*.tar.gz; do
             cmp "$archive" "$draft_dir/$(basename "$archive")"
           done
+          {
+            printf 'Draft %s for %s at %s\n\n' "$draft_id" "$GITHUB_REF_NAME" "$GITHUB_SHA"
+            printf 'Latest release before draft preparation: %s\n\n' "$PREVIOUS_LATEST"
+            printf '| Asset | Asset ID | Bytes | SHA-256 |\n| --- | --- | --- | --- |\n'
+            while IFS=$'\t' read -r name id size; do
+              hash=$(sha256sum "$draft_dir/$name")
+              test "$(wc -c < "$draft_dir/$name")" -eq "$size"
+              printf '| %s | %s | %s | %s |\n' "$name" "$id" "$size" "${hash%% *}"
+            done < <(jq -r '.[] | [.name, .id, .size] | @tsv' <<< "$assets")
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify byte-matched downloaded runtime
         run: |
+          set -euo pipefail
+          test "$RUNNER_OS/$RUNNER_ARCH" = Linux/X64
           bash scripts/verify-release.sh \
             "$RUNNER_TEMP/heimdall-draft-assets" \
             "$GITHUB_REF_NAME" \
             "$GITHUB_SHA" \
             full
 
-      - name: Publish verified immutable release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Hand off byte-matched draft assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-draft-assets
+          path: ${{ runner.temp }}/heimdall-draft-assets/
+          if-no-files-found: error
+
+  verify-macos:
+    needs: prepare-draft
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verified-draft-assets
+          path: ${{ runner.temp }}/heimdall-draft-assets/
+      - name: Verify the same draft assets on macOS
         run: |
           set -euo pipefail
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
-          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = false
-          test "$(gh release view "$GITHUB_REF_NAME" --json isImmutable --jq .isImmutable)" = true
+          test "$RUNNER_OS/$RUNNER_ARCH" = macOS/ARM64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash scripts/verify-release.sh "$RUNNER_TEMP/heimdall-draft-assets" "$GITHUB_REF_NAME" "$GITHUB_SHA" full
+          printf 'Draft assets verified on Linux/X64 and macOS/ARM64. Stop for separate publish approval.\n' >> "$GITHUB_STEP_SUMMARY"

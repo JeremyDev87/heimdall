@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-RELEASE_VERSION='0.1.1'
-RELEASE_COMMIT='de23765d85868d87c3a5ba9d45fe2cf8b59b6018'
-LINUX_SHA='79aa123bc15833c3a7d65578f35420980d4e2f8e8516d10dccc96ca26da74b4c'
-DARWIN_SHA='a3050571cd3c0f313b15649a291f495017c94c4eb351f3e164d6edeb661864b9'
+RELEASE_TAG='v0.1.2'
+release_version=${RELEASE_TAG#v}
+repository='JeremyDev87/heimdall'
 
 output_file=${GITHUB_OUTPUT:-}
 runner_temp=${RUNNER_TEMP:-}
@@ -37,14 +36,17 @@ fail_action() {
   exit "$action_error"
 }
 
+curl_https() {
+  curl -q --fail --silent --show-error --proto '=https' --proto-redir '=https' \
+    --tlsv1.2 --retry 2 --retry-max-time 120 --connect-timeout 15 --max-time 120 "$@"
+}
+
 case "$runner_os/$runner_arch" in
   Linux/X64)
-    asset="heimdall_${RELEASE_VERSION}_linux_amd64.tar.gz"
-    expected_sha=$LINUX_SHA
+    asset="heimdall_${release_version}_linux_amd64.tar.gz"
     ;;
   macOS/ARM64)
-    asset="heimdall_${RELEASE_VERSION}_darwin_arm64.tar.gz"
-    expected_sha=$DARWIN_SHA
+    asset="heimdall_${release_version}_darwin_arm64.tar.gz"
     ;;
   *)
     fail_action "unsupported runner tuple; supported tuples are Linux/X64 and macOS/ARM64"
@@ -78,14 +80,40 @@ case "$manifest_real" in
   *) fail_action 'manifest resolves outside GITHUB_WORKSPACE' ;;
 esac
 
+command -v jq >/dev/null 2>&1 || fail_action 'jq is required to verify the release'
+api="https://api.github.com/repos/$repository"
+expected_sha=$(
+  curl_https --max-time 30 "$api/releases/tags/$RELEASE_TAG" |
+    jq -ers --arg tag "$RELEASE_TAG" --arg asset "$asset" '
+      select(length == 1) | .[0]
+      | select(.tag_name == $tag and .immutable == true and .draft == false and .prerelease == false)
+      | [.assets[] | select(.name == $asset)]
+      | select(length == 1) | .[0]
+      | select(.state == "uploaded") | .digest | strings
+      | select(test("\\Asha256:[0-9a-f]{64}\\z")) | ltrimstr("sha256:")
+    '
+) || fail_action "cannot verify immutable release metadata for $RELEASE_TAG"
+release_commit=$(
+  curl_https --max-time 30 "$api/git/ref/tags/$RELEASE_TAG" |
+    jq -ers --arg ref "refs/tags/$RELEASE_TAG" '
+      select(length == 1) | .[0]
+      | select(.ref == $ref and .object.type == "commit")
+      | .object.sha | strings | select(test("\\A[0-9a-f]{40}\\z"))
+    '
+) || fail_action "cannot verify the commit for $RELEASE_TAG"
+case "${ACTION_RELEASE_REF:-}" in
+  ''|"$RELEASE_TAG"|"$release_commit") ;;
+  *) fail_action "Action ref must be $RELEASE_TAG or its exact commit" ;;
+esac
+
 install_dir=$(mktemp -d "$runner_temp/heimdall-action.XXXXXX") || fail_action 'cannot create private install directory'
 artifacts_dir=$(mktemp -d "$runner_temp/heimdall-artifacts.XXXXXX") || fail_action 'cannot create private artifacts directory'
 archive="$install_dir/$asset"
 binary="$install_dir/heimdall"
-url="https://github.com/JeremyDev87/heimdall/releases/download/v${RELEASE_VERSION}/$asset"
+url="https://github.com/$repository/releases/download/$RELEASE_TAG/$asset"
 
-if ! curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 2 --connect-timeout 15 --max-time 120 -o "$archive" "$url"; then
-  fail_action "fixed v${RELEASE_VERSION} release download failed"
+if ! curl_https --location -o "$archive" "$url"; then
+  fail_action "fixed $RELEASE_TAG release download failed"
 fi
 
 if command -v sha256sum >/dev/null 2>&1; then
@@ -98,17 +126,24 @@ fi
 members=$(tar -tzf "$archive" | sed 's#^\./##' | LC_ALL=C sort) || fail_action 'release archive inspection failed'
 expected_members=$(printf 'LICENSE\nREADME.md\nheimdall\n' | LC_ALL=C sort)
 [ "$members" = "$expected_members" ] || fail_action 'release archive members are not the fixed safe set'
+if ! tar -tvzf "$archive" | awk 'substr($0, 1, 1) != "-" { bad = 1 } END { exit bad }'; then
+  fail_action 'release archive members must be regular files'
+fi
 if ! tar -xzf "$archive" -C "$install_dir"; then
   fail_action 'release archive extraction failed'
 fi
-[ -x "$binary" ] || fail_action 'release binary is missing or not executable'
+[ -f "$binary" ] && [ -x "$binary" ] || fail_action 'release binary is missing or not executable'
 
 version_json=$("$binary" version 2>/dev/null) || fail_action 'release binary version command failed'
-printf '%s' "$version_json" | grep -F "\"version\":\"$RELEASE_VERSION\"" >/dev/null || fail_action 'release binary version mismatch'
-printf '%s' "$version_json" | grep -F "\"commit\":\"$RELEASE_COMMIT\"" >/dev/null || fail_action 'release binary commit mismatch'
-printf '%s' "$version_json" | grep -Eq '"build_date":"[^"]+"' || fail_action 'release binary build date is missing'
-binary_version=$RELEASE_VERSION
-binary_commit=$RELEASE_COMMIT
+if ! jq -es --arg version "$release_version" --arg commit "$release_commit" '
+  length == 1 and (.[0] |
+    .version == $version and .commit == $commit and
+    (.build_date | strings | test("\\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})\\z")))
+' >/dev/null <<< "$version_json"; then
+  fail_action 'release binary version, commit, or build date mismatch'
+fi
+binary_version=$release_version
+binary_commit=$release_commit
 
 set +e
 binary_output=$("$binary" check "$manifest_real" --out "$artifacts_dir" 2>"$install_dir/heimdall.stderr")
