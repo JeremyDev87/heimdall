@@ -10,7 +10,6 @@ permissions:
 jobs:
   action-contract:
     env:
-      FIXTURE_REPOSITORY: JeremyDev87/heimdall
       FIXTURE_TAG: v0.1.1
       FIXTURE_COMMIT: de23765d85868d87c3a5ba9d45fe2cf8b59b6018
     strategy:
@@ -34,8 +33,6 @@ jobs:
           uname -sm
           test "$RUNNER_OS/$RUNNER_ARCH" = "$EXPECTED_TUPLE"
       - name: Prepare Action copy for the published binary fixture
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           fixture=.github/heimdall-action-fixture
@@ -44,23 +41,6 @@ jobs:
           pattern="^RELEASE_TAG='v[0-9]+\.[0-9]+\.[0-9]+'$"
           test "$(grep -Ec "$pattern" scripts/run-action.sh)" = 1
           sed -E "s/$pattern/RELEASE_TAG='$FIXTURE_TAG'/" scripts/run-action.sh > "$fixture/scripts/run-action.sh"
-
-          fixture_api=$(mktemp -d "$RUNNER_TEMP/heimdall-fixture-api.XXXXXX")
-          gh api "repos/$FIXTURE_REPOSITORY/releases/tags/$FIXTURE_TAG" > "$fixture_api/release.json"
-          gh api "repos/$FIXTURE_REPOSITORY/git/ref/tags/$FIXTURE_TAG" > "$fixture_api/ref.json"
-          cat > "$fixture_api/curl" <<'CURL'
-          #!/bin/bash
-          case "${@: -1}" in
-            "https://api.github.com/repos/$FIXTURE_REPOSITORY/releases/tags/$FIXTURE_TAG")
-              cat "${0%/*}/release.json" ;;
-            "https://api.github.com/repos/$FIXTURE_REPOSITORY/git/ref/tags/$FIXTURE_TAG")
-              cat "${0%/*}/ref.json" ;;
-            *) exec "$FIXTURE_REAL_CURL" "$@" ;;
-          esac
-          CURL
-          chmod +x "$fixture_api/curl"
-          printf 'FIXTURE_REAL_CURL=%s\n' "$(command -v curl)" >> "$GITHUB_ENV"
-          printf '%s\n' "$fixture_api" >> "$GITHUB_PATH"
       - id: pass
         name: PASS verdict and outputs
         uses: ./.github/heimdall-action-fixture
@@ -96,19 +76,24 @@ jobs:
           test "$VERSION" = "${FIXTURE_TAG#v}"
           test "$COMMIT" = "$FIXTURE_COMMIT"
           "$BINARY_PATH" version | jq -e --arg version "$VERSION" --arg commit "$COMMIT" '.version == $version and .commit == $commit'
-      - name: RUNNER_TEMP path with spaces
+      - name: Exact commit SHA and RUNNER_TEMP path with spaces
         env:
           INPUT_MANIFEST: fixtures/pass/eval.yaml
+          HEIMDALL_METADATA_TOKEN: ${{ github.server_url == 'https://github.com' && github.token || '' }}
           ACTION_RUNNER_TEMP: ${{ runner.temp }}/heimdall action temp
           ACTION_OUTPUTS: ${{ runner.temp }}/heimdall action outputs
         run: |
           set -euo pipefail
           mkdir -p "$ACTION_RUNNER_TEMP"
           : > "$ACTION_OUTPUTS"
-          ACTION_RELEASE_REF="$FIXTURE_TAG" RUNNER_TEMP="$ACTION_RUNNER_TEMP" GITHUB_OUTPUT="$ACTION_OUTPUTS" \
-            bash .github/heimdall-action-fixture/scripts/run-action.sh
+          (
+            unset HEIMDALL_METADATA_TOKEN
+            ACTION_RELEASE_REF="$FIXTURE_COMMIT" RUNNER_TEMP="$ACTION_RUNNER_TEMP" GITHUB_OUTPUT="$ACTION_OUTPUTS" \
+              exec bash .github/heimdall-action-fixture/scripts/run-action.sh --metadata-token-fd
+          ) 3<<< "${HEIMDALL_METADATA_TOKEN:-}"
           grep -Fx 'state=PASS' "$ACTION_OUTPUTS"
           grep -Fx 'exit-code=0' "$ACTION_OUTPUTS"
+          grep -Fx "binary-commit=$FIXTURE_COMMIT" "$ACTION_OUTPUTS"
       - id: fail
         name: FAIL exit and output preservation
         uses: ./.github/heimdall-action-fixture

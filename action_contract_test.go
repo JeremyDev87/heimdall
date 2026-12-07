@@ -25,7 +25,6 @@ type actionOutput struct {
 
 type actionStep struct {
 	ID    string            `yaml:"id"`
-	Uses  string            `yaml:"uses"`
 	Shell string            `yaml:"shell"`
 	Run   string            `yaml:"run"`
 	Env   map[string]string `yaml:"env"`
@@ -90,7 +89,7 @@ func TestCompositeActionContract(t *testing.T) {
 	if step.ID != "evaluate" || step.Shell != "bash" || !strings.Contains(step.Run, "run-action.sh") {
 		t.Fatalf("unexpected action step: %#v", step)
 	}
-	for _, name := range []string{"INPUT_MANIFEST", "ACTION_RELEASE_REF", "GITHUB_ACTION_PATH", "GITHUB_WORKSPACE", "RUNNER_TEMP", "RUNNER_OS", "RUNNER_ARCH"} {
+	for _, name := range []string{"INPUT_MANIFEST", "ACTION_RELEASE_REF", "HEIMDALL_METADATA_TOKEN", "GITHUB_ACTION_PATH", "GITHUB_WORKSPACE", "RUNNER_TEMP", "RUNNER_OS", "RUNNER_ARCH"} {
 		if step.Env[name] == "" {
 			t.Fatalf("action step does not pass %s through env", name)
 		}
@@ -120,7 +119,7 @@ func TestCompositeActionRejectsUnverifiedRelease(t *testing.T) {
 	metadataError := "cannot verify immutable release metadata"
 	for _, tt := range []struct {
 		name, release, ref, actionRef, message string
-		missingJQ                              bool
+		authenticated, missingJQ               bool
 	}{
 		{name: "malformed metadata", release: "{", message: metadataError},
 		{name: "multiple responses", release: release + "\n" + release, message: metadataError},
@@ -133,12 +132,17 @@ func TestCompositeActionRejectsUnverifiedRelease(t *testing.T) {
 		{name: "rate limit", release: "http-429", message: metadataError},
 		{name: "wrong Git ref", release: release, ref: strings.Replace(ref, tag, "v9.9.9", 1), message: "cannot verify the commit"},
 		{name: "wrong consumer commit", release: release, ref: ref, actionRef: strings.Repeat("c", 40), message: "Action ref must be"},
-		{name: "corrupted download", release: release, ref: ref, actionRef: tag, message: "downloaded release checksum mismatch"},
+		{name: "corrupted download with metadata authentication", release: release, ref: ref, actionRef: tag, message: "downloaded release checksum mismatch", authenticated: true},
 		{name: "missing jq", missingJQ: true, message: "jq is required"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			curl := `#!/bin/bash
+[[ -z "${HEIMDALL_METADATA_TOKEN+x}${release_metadata_token+x}" && "$*" != *fixture-token* ]] || exit 92
+if [[ "$MOCK_AUTH" == true && "${@: -1}" == https://api.github.com/* ]]; then
+  [[ " $* " == *" --header @- "* ]] && IFS= read -r header && [[ "$header" == 'Authorization: Bearer fixture-token' ]] || exit 92
+elif [[ " $* " == *" --header "* ]]; then exit 92
+fi
 case "${@: -1}" in
   https://api.github.com/repos/JeremyDev87/heimdall/releases/tags/*)
     [[ "$MOCK_RELEASE" != http-429 ]] || { printf 'HTTP 429\n' >&2; exit 22; }
@@ -172,10 +176,13 @@ esac
 			}
 			outputPath, tarMarker := filepath.Join(dir, "outputs"), filepath.Join(dir, "tar-called")
 			cmd := exec.Command(bash, "scripts/run-action.sh")
+			if tt.authenticated {
+				cmd = exec.Command(bash, "-c", `{ unset HEIMDALL_METADATA_TOKEN; exec bash scripts/run-action.sh --metadata-token-fd; } 3<<< "$HEIMDALL_METADATA_TOKEN"`)
+			}
 			cmd.Env = append(os.Environ(), "PATH="+path, "GITHUB_WORKSPACE="+workspace,
 				"RUNNER_TEMP="+dir, "GITHUB_OUTPUT="+outputPath, "RUNNER_OS=Linux", "RUNNER_ARCH=X64",
-				"INPUT_MANIFEST=fixtures/pass/eval.yaml", "ACTION_RELEASE_REF="+tt.actionRef,
-				"MOCK_RELEASE="+tt.release, "MOCK_REF="+tt.ref, "TAR_MARKER="+tarMarker)
+				"INPUT_MANIFEST=fixtures/pass/eval.yaml", "ACTION_RELEASE_REF="+tt.actionRef, "HEIMDALL_METADATA_TOKEN=fixture-token",
+				"MOCK_RELEASE="+tt.release, "MOCK_REF="+tt.ref, "TAR_MARKER="+tarMarker, fmt.Sprintf("MOCK_AUTH=%t", tt.authenticated))
 			output, err := cmd.CombinedOutput()
 			exit, ok := err.(*exec.ExitError)
 			if !ok || exit.ExitCode() != 125 || !strings.Contains(string(output), tt.message) {
