@@ -102,11 +102,11 @@ func TestCompositeActionPinsReleaseAndExposesOnlyContractInputs(t *testing.T) {
 	}
 	text := string(raw)
 	for _, marker := range []string{
-		"RELEASE_VERSION='0.1.0'",
-		"RELEASE_COMMIT='1cc04368aebe25d459cc65796855a9f3e9ce3338'",
-		"55700942cfec80c2c00f3a21c0c0ad3bb4fe5b8d09ef5f362b7b9f8a3acc2957",
-		"883a564c95b58117d6803ea058ea54a11cfac19b2af17044c26306b40fc218db",
-		"https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/",
+		"RELEASE_VERSION='0.1.1'",
+		"RELEASE_COMMIT='de23765d85868d87c3a5ba9d45fe2cf8b59b6018'",
+		"79aa123bc15833c3a7d65578f35420980d4e2f8e8516d10dccc96ca26da74b4c",
+		"a3050571cd3c0f313b15649a291f495017c94c4eb351f3e164d6edeb661864b9",
+		"https://github.com/JeremyDev87/heimdall/releases/download/v${RELEASE_VERSION}/",
 		"ACTION_ERROR",
 		"exit \"$verdict\"",
 	} {

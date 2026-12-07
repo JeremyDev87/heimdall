@@ -9,9 +9,24 @@ permissions:
 
 jobs:
   action-contract:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            tuple: Linux/X64
+          - runner: macos-15
+            tuple: macOS/ARM64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify runner platform
+        env:
+          EXPECTED_TUPLE: ${{ matrix.tuple }}
+        run: |
+          printf 'Runner platform: %s/%s\n' "$RUNNER_OS" "$RUNNER_ARCH"
+          uname -sm
+          test "$RUNNER_OS/$RUNNER_ARCH" = "$EXPECTED_TUPLE"
       - id: pass
         name: PASS verdict and outputs
         uses: ./
@@ -23,8 +38,10 @@ jobs:
           OUTCOME: ${{ steps.pass.outcome }}
           STATE: ${{ steps.pass.outputs.state }}
           EXIT_CODE: ${{ steps.pass.outputs.exit-code }}
+          ARTIFACTS_DIR: ${{ steps.pass.outputs.artifacts-dir }}
           EVIDENCE_DIGEST: ${{ steps.pass.outputs.evidence-digest }}
           REPORT_DIGEST: ${{ steps.pass.outputs.report-digest }}
+          BINARY_PATH: ${{ steps.pass.outputs.binary-path }}
           VERSION: ${{ steps.pass.outputs.binary-version }}
           COMMIT: ${{ steps.pass.outputs.binary-commit }}
         run: |
@@ -32,10 +49,19 @@ jobs:
           test "$OUTCOME" = success
           test "$STATE" = PASS
           test "$EXIT_CODE" = 0
+          test -d "$ARTIFACTS_DIR"
+          for artifact in evidence.json report.json report.md; do
+            test -f "$ARTIFACTS_DIR/$artifact"
+            test -s "$ARTIFACTS_DIR/$artifact"
+          done
           test -n "$EVIDENCE_DIGEST"
           test -n "$REPORT_DIGEST"
-          test "$VERSION" = 0.1.0
-          test "$COMMIT" = 1cc04368aebe25d459cc65796855a9f3e9ce3338
+          jq -e --arg digest "$EVIDENCE_DIGEST" '.semantic_digest == $digest' "$ARTIFACTS_DIR/evidence.json"
+          jq -e --arg digest "$REPORT_DIGEST" '.semantic_digest == $digest' "$ARTIFACTS_DIR/report.json"
+          test -x "$BINARY_PATH"
+          test "$VERSION" = 0.1.1
+          test "$COMMIT" = de23765d85868d87c3a5ba9d45fe2cf8b59b6018
+          "$BINARY_PATH" version | jq -e --arg version "$VERSION" --arg commit "$COMMIT" '.version == $version and .commit == $commit'
       - name: RUNNER_TEMP path with spaces
         env:
           INPUT_MANIFEST: fixtures/pass/eval.yaml
@@ -91,8 +117,12 @@ jobs:
           OUTCOME: ${{ steps.blocked.outcome }}
           STATE: ${{ steps.blocked.outputs.state }}
           EXIT_CODE: ${{ steps.blocked.outputs.exit-code }}
+          EVIDENCE_DIGEST: ${{ steps.blocked.outputs.evidence-digest }}
+          REPORT_DIGEST: ${{ steps.blocked.outputs.report-digest }}
         run: |
           set -euo pipefail
           test "$OUTCOME" = failure
           test "$STATE" = BLOCKED
           test "$EXIT_CODE" = 2
+          test -z "$EVIDENCE_DIGEST"
+          test -z "$REPORT_DIGEST"

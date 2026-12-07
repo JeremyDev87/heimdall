@@ -6,7 +6,7 @@ Heimdall 是面向可信本地 agent harness 的**证据优先、确定性评估
 
 > **默认文档语言：** 英语。本文件是英文默认 README 的翻译。
 >
-> **当前状态：** Go MVP，已经提供不可变且经过 checksum 验证的二进制 release。`v0.1.0` 精确对应 `main` commit [`1cc04368`](https://github.com/JeremyDev87/heimdall/commit/1cc04368aebe25d459cc65796855a9f3e9ce3338)。draft build、远程 byte 比较、无 token runtime、不可变发布门槛均在 [workflow run 30908286471](https://github.com/JeremyDev87/heimdall/actions/runs/30908286471) 中通过。
+> **当前状态：** Go MVP，已经提供不可变且经过 checksum 验证的二进制 release。`v0.1.1` 精确对应 `main` commit [`de23765d`](https://github.com/JeremyDev87/heimdall/commit/de23765d85868d87c3a5ba9d45fe2cf8b59b6018)。draft build、远程 byte 比较、无 token runtime、不可变发布门槛均在 [workflow run 47747472582](https://github.com/JeremyDev87/heimdall/actions/runs/47747472582) 中通过。
 
 ## 为什么使用 Heimdall
 
@@ -16,37 +16,39 @@ agent 或 harness 输出 `PASS`、`approved`、`read_only` 并不是独立证据
 
 ## 不可变二进制 release
 
-稳定分发渠道是不可变的 [`v0.1.0` release](https://github.com/JeremyDev87/heimdall/releases/tag/v0.1.0)，且只包含以下三个 asset：
+稳定分发渠道是不可变的 [`v0.1.1` release](https://github.com/JeremyDev87/heimdall/releases/tag/v0.1.1)，且只包含以下三个 asset：
 
-- `heimdall_0.1.0_linux_amd64.tar.gz`
-- `heimdall_0.1.0_darwin_arm64.tar.gz`
+- `heimdall_0.1.1_linux_amd64.tar.gz`
+- `heimdall_0.1.1_darwin_arm64.tar.gz`
 - `checksums.txt`
 
-每个 archive 只包含 `heimdall`、`LICENSE` 和 `README.md`。由于 `v0.1.0` 是在本次文档更新前打出的不可变版本，archive 内的 `README.md` 是 tag 时的发布前 snapshot，仍写着尚无 binary release。当前的 release 指南以 default branch 上的最新 README 为准。
+每个压缩包仅包含 `heimdall`、`LICENSE` 和 `README.md`。包内的 README 是创建 `v0.1.1` 标签时的文档，介绍的是上一版二进制发行版 `v0.1.0`。请参阅默认分支上的 README 获取最新安装说明。
 
 解压前先验证 checksum，再检查 runtime provenance：
 
 ```bash
-ARCHIVE=heimdall_0.1.0_darwin_arm64.tar.gz
-curl -fLO "https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/${ARCHIVE}"
-curl -fLO https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/checksums.txt
+ARCHIVE=heimdall_0.1.1_darwin_arm64.tar.gz
+curl -fLO "https://github.com/JeremyDev87/heimdall/releases/download/v0.1.1/${ARCHIVE}"
+curl -fLO https://github.com/JeremyDev87/heimdall/releases/download/v0.1.1/checksums.txt
 grep "  ${ARCHIVE}\$" checksums.txt | shasum -a 256 --check
 tar -xzf "${ARCHIVE}"
 ./heimdall version
 ```
 
-Linux amd64 请改为设置 `ARCHIVE=heimdall_0.1.0_linux_amd64.tar.gz`。输出的 version 必须是 `0.1.0`，commit 必须是 `1cc04368aebe25d459cc65796855a9f3e9ce3338`，并且必须存在 `build_date`。
+Linux amd64 请改为设置 `ARCHIVE=heimdall_0.1.1_linux_amd64.tar.gz`。输出的 version 必须是 `0.1.1`，commit 必须是 `de23765d85868d87c3a5ba9d45fe2cf8b59b6018`，并且必须存在 `build_date`。
 
 workflow 证明 hosted release run 中 draft artifact 与远程上传 asset 的 byte equality。使用不同 Go toolchain 的本地重建不保证 byte-identical；release 的权威是已发布的 checksum。
 
 ## Reusable GitHub Action
 
-请将 composite Action 固定到精确 commit，而不是可移动的 branch 或 tag。先把 owner-controlled target checkout 到 `GITHUB_WORKSPACE`，Action 再通过 HTTPS 下载固定且不可变的 `v0.1.0` binary，验证 archive checksum、member、version 和 commit，然后无需设置 Go 即可运行 workspace-relative manifest。
+待此 Action 在 GitHub Marketplace 发布后，即可使用以下示例中的不可变标签 `action-v0.1.0`。请先将你控制的目标代码检出到 `GITHUB_WORKSPACE`。Action 通过 HTTPS 下载 `v0.1.1` 二进制文件，验证压缩包的校验和与内容以及二进制文件的版本与提交，然后运行由工作区相对路径指定的清单，无需安装 Go。
+
+发布前可使用 `JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74` 运行 `v0.1.0` 二进制文件。
 
 ```yaml
 - name: Evaluate trusted-local harness
   id: heimdall
-  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  uses: JeremyDev87/heimdall@action-v0.1.0
   with:
     manifest: .heimdall-eval.yaml
 ```
@@ -59,7 +61,7 @@ Action 保留 Heimdall verdict 语义：`PASS=0`、`FAIL=1`、`BLOCKED=2`、`INC
 - name: Evaluate and expose every verdict
   id: heimdall
   continue-on-error: true
-  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  uses: JeremyDev87/heimdall@action-v0.1.0
   with:
     manifest: .heimdall-eval.yaml
 - name: Enforce Heimdall verdict
@@ -206,7 +208,7 @@ templates/           embedded onboarding scaffold template
 
 ## License 与分发边界
 
-Heimdall source code 使用 [MIT License](LICENSE)。不可变的 `v0.1.0` binary release 是单独的、经过 checksum 验证的 distribution artifact。不要混淆 source reuse、binary redistribution 和 stable installation channel 的声明。
+Heimdall source code 使用 [MIT License](LICENSE)。不可变的 `v0.1.1` binary release 是单独的、经过 checksum 验证的 distribution artifact。不要混淆 source reuse、binary redistribution 和 stable installation channel 的声明。
 
 ## 后续工作
 
