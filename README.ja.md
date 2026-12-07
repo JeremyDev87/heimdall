@@ -41,9 +41,9 @@ workflow は hosted release run における draft artifact と remote asset の
 
 ## Reusable GitHub Action
 
-GitHub Marketplace で Action が公開されたら、以下の例にある固定タグ `action-v0.1.0` を使用してください。まず、自分で管理する対象を `GITHUB_WORKSPACE` にチェックアウトします。Action は HTTPS で `v0.1.1` バイナリをダウンロードし、アーカイブのチェックサムと内容、バイナリのバージョンとコミットを検証してから、ワークスペースからの相対パスで指定したマニフェストを実行します。Go のインストールは不要です。
+以下の例の公開タグ `action-v0.1.0` は検証済みの `v0.1.1` バイナリを実行します。まず、自分で管理する対象を `GITHUB_WORKSPACE` にチェックアウトします。Action はワークスペースからの相対パスで指定したマニフェストを実行します。Go のインストールは不要です。
 
-公開までは `JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74` で `v0.1.0` バイナリを実行できます。
+統合リリースを使う場合は、[GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation) で公開済みの `vX.Y.Z` タグを選ぶか、そのタグのコミットの完全な SHA を指定してください。Action は GitHub の公開 API で対応する不変のバイナリリリースを検証します。セルフホストランナーで統合リリースを実行するには `jq` をインストールしてください。
 
 ```yaml
 - name: Evaluate trusted-local harness

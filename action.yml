@@ -39,6 +39,7 @@ runs:
       shell: bash
       env:
         INPUT_MANIFEST: ${{ inputs.manifest }}
+        ACTION_RELEASE_REF: ${{ github.action_ref }}
         GITHUB_ACTION_PATH: ${{ github.action_path }}
         GITHUB_WORKSPACE: ${{ github.workspace }}
         RUNNER_TEMP: ${{ runner.temp }}

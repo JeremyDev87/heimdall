@@ -41,9 +41,9 @@ The workflow proves byte equality between the draft artifacts and the assets upl
 
 ## Reusable GitHub Action
 
-Once the Action is published on GitHub Marketplace, use the immutable `action-v0.1.0` tag shown in the examples below. Check out the target you control into `GITHUB_WORKSPACE` first. The Action downloads the `v0.1.1` binary over HTTPS, verifies the archive checksum and contents and the binary version and commit, then runs the workspace-relative manifest without a Go installation.
+The published `action-v0.1.0` tag in these examples runs the verified `v0.1.1` binary. Check out the target you control into `GITHUB_WORKSPACE` first. The Action runs the workspace-relative manifest without a Go installation.
 
-Until then, use `JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74` to run the `v0.1.0` binary.
+For a unified release, select its published `vX.Y.Z` tag from [GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation) or pin the full SHA of that tag's commit. The Action verifies the matching immutable binary release through the public GitHub API. Install `jq` on self-hosted runners that use unified releases.
 
 ```yaml
 - name: Evaluate trusted-local harness
@@ -75,6 +75,12 @@ The Action preserves Heimdall verdict semantics: `PASS=0`, `FAIL=1`, `BLOCKED=2`
 Outputs are `state`, `exit-code`, `artifacts-dir`, `evidence-digest`, `report-digest`, `binary-path`, `binary-version`, and `binary-commit`. When artifact publication completes, `artifacts-dir` is a runner-temporary directory containing `evidence.json`, `report.json`, and `report.md`; `evidence-digest` is the top-level `semantic_digest` from `evidence.json`, and `report-digest` is the top-level `semantic_digest` from `report.json`. An early `BLOCKED` result before publication may leave the directory empty or incomplete and both digest outputs empty; runner-local paths are not durable storage. When published, `report.json` is the machine-verdict authority. `continue-on-error` is only an observation mechanism and must not convert a non-PASS verdict into acceptance.
 
 This remains `trusted-local` execution, not a sandbox. The Action does not block network or arbitrary host writes, approve findings, deploy, or perform any external state transition. Use it only for owner-controlled targets.
+
+### Unified releases for maintainers
+
+1. Update `RELEASE_TAG` in `scripts/run-action.sh` in the release candidate PR. Verify the exact integrated commit and confirm the version is unused and newer than the current latest release. Obtain approval before creating and pushing the lightweight `vX.Y.Z` tag at that commit.
+2. The tag workflow creates a draft and verifies the uploaded bytes on Linux/X64 and macOS/ARM64. Obtain separate publication approval. One maintainer processes one candidate at a time. Immediately before publishing, use the job summary to recheck the draft ID, tag commit, asset IDs, sizes, SHA-256, and current latest release. Stop if anything changed or the candidate is no longer newer than the latest release.
+3. In the approved draft, select Marketplace publication and mark the release as latest. Verify the public release, Marketplace installation tag, and both runner platforms against the same commit.
 
 ## Build from source
 

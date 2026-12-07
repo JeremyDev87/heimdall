@@ -1,9 +1,11 @@
 package heimdallassets_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -88,36 +90,108 @@ func TestCompositeActionContract(t *testing.T) {
 	if step.ID != "evaluate" || step.Shell != "bash" || !strings.Contains(step.Run, "run-action.sh") {
 		t.Fatalf("unexpected action step: %#v", step)
 	}
-	for _, name := range []string{"INPUT_MANIFEST", "GITHUB_ACTION_PATH", "GITHUB_WORKSPACE", "RUNNER_TEMP", "RUNNER_OS", "RUNNER_ARCH"} {
+	for _, name := range []string{"INPUT_MANIFEST", "ACTION_RELEASE_REF", "GITHUB_ACTION_PATH", "GITHUB_WORKSPACE", "RUNNER_TEMP", "RUNNER_OS", "RUNNER_ARCH"} {
 		if step.Env[name] == "" {
 			t.Fatalf("action step does not pass %s through env", name)
 		}
 	}
 }
 
-func TestCompositeActionPinsReleaseAndExposesOnlyContractInputs(t *testing.T) {
+func TestCompositeActionRejectsUnverifiedRelease(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("release verification requires jq")
+	}
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Fatal(err)
+	}
 	raw, err := os.ReadFile("scripts/run-action.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(raw)
-	for _, marker := range []string{
-		"RELEASE_VERSION='0.1.1'",
-		"RELEASE_COMMIT='de23765d85868d87c3a5ba9d45fe2cf8b59b6018'",
-		"79aa123bc15833c3a7d65578f35420980d4e2f8e8516d10dccc96ca26da74b4c",
-		"a3050571cd3c0f313b15649a291f495017c94c4eb351f3e164d6edeb661864b9",
-		"https://github.com/JeremyDev87/heimdall/releases/download/v${RELEASE_VERSION}/",
-		"ACTION_ERROR",
-		"exit \"$verdict\"",
-	} {
-		if !strings.Contains(text, marker) {
-			t.Errorf("run-action.sh missing contract marker %q", marker)
-		}
+	pin := regexp.MustCompile(`(?m)^RELEASE_TAG='(v[0-9]+\.[0-9]+\.[0-9]+)'$`).FindStringSubmatch(string(raw))
+	if len(pin) != 2 {
+		t.Fatal("missing exact release tag")
 	}
-	for _, forbidden := range []string{"INPUT_URL", "INPUT_VERSION", "INPUT_REPOSITORY", "INPUT_COMMAND", "INPUT_OUTPUT"} {
-		if strings.Contains(text, forbidden) {
-			t.Errorf("run-action.sh exposes forbidden input %q", forbidden)
-		}
+	tag := pin[1]
+	asset := fmt.Sprintf(`{"name":"heimdall_%s_linux_amd64.tar.gz","state":"uploaded","digest":"sha256:%s"}`, tag[1:], strings.Repeat("a", 64))
+	release := fmt.Sprintf(`{"tag_name":%q,"immutable":true,"draft":false,"prerelease":false,"assets":[%s]}`, tag, asset)
+	ref := fmt.Sprintf(`{"ref":"refs/tags/%s","object":{"type":"commit","sha":"%s"}}`, tag, strings.Repeat("b", 40))
+	metadataError := "cannot verify immutable release metadata"
+	for _, tt := range []struct {
+		name, release, ref, actionRef, message string
+		missingJQ                              bool
+	}{
+		{name: "malformed metadata", release: "{", message: metadataError},
+		{name: "multiple responses", release: release + "\n" + release, message: metadataError},
+		{name: "mutable release", release: strings.Replace(release, `"immutable":true`, `"immutable":false`, 1), message: metadataError},
+		{name: "wrong release tag", release: strings.Replace(release, tag, "v9.9.9", 1), message: metadataError},
+		{name: "draft", release: strings.Replace(release, `"draft":false`, `"draft":true`, 1), message: metadataError},
+		{name: "missing asset", release: strings.Replace(release, asset, "", 1), message: metadataError},
+		{name: "duplicate asset", release: strings.Replace(release, asset, asset+","+asset, 1), message: metadataError},
+		{name: "invalid digest", release: strings.Replace(release, strings.Repeat("a", 64), "bad", 1), message: metadataError},
+		{name: "rate limit", release: "http-429", message: metadataError},
+		{name: "wrong Git ref", release: release, ref: strings.Replace(ref, tag, "v9.9.9", 1), message: "cannot verify the commit"},
+		{name: "wrong consumer commit", release: release, ref: ref, actionRef: strings.Repeat("c", 40), message: "Action ref must be"},
+		{name: "corrupted download", release: release, ref: ref, actionRef: tag, message: "downloaded release checksum mismatch"},
+		{name: "missing jq", missingJQ: true, message: "jq is required"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			curl := `#!/bin/bash
+case "${@: -1}" in
+  https://api.github.com/repos/JeremyDev87/heimdall/releases/tags/*)
+    [[ "$MOCK_RELEASE" != http-429 ]] || { printf 'HTTP 429\n' >&2; exit 22; }
+    printf '%s' "$MOCK_RELEASE" ;;
+  https://api.github.com/repos/JeremyDev87/heimdall/git/ref/tags/*) printf '%s' "$MOCK_REF" ;;
+  https://github.com/JeremyDev87/heimdall/releases/download/*) printf 'corrupted bytes' > "${@: -2:1}" ;;
+  *) exit 99 ;;
+esac
+`
+			for name, content := range map[string]string{"curl": curl, "tar": "#!/bin/bash\nprintf called > \"$TAR_MARKER\"\nexit 99\n"} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path := dir + string(os.PathListSeparator) + os.Getenv("PATH")
+			if tt.missingJQ {
+				path = dir
+				for _, name := range []string{"basename", "dirname"} {
+					src, err := exec.LookPath(name)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Symlink(src, filepath.Join(dir, name)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			workspace, err := os.Getwd()
+			if err != nil {
+				t.Fatal(err)
+			}
+			outputPath, tarMarker := filepath.Join(dir, "outputs"), filepath.Join(dir, "tar-called")
+			cmd := exec.Command(bash, "scripts/run-action.sh")
+			cmd.Env = append(os.Environ(), "PATH="+path, "GITHUB_WORKSPACE="+workspace,
+				"RUNNER_TEMP="+dir, "GITHUB_OUTPUT="+outputPath, "RUNNER_OS=Linux", "RUNNER_ARCH=X64",
+				"INPUT_MANIFEST=fixtures/pass/eval.yaml", "ACTION_RELEASE_REF="+tt.actionRef,
+				"MOCK_RELEASE="+tt.release, "MOCK_REF="+tt.ref, "TAR_MARKER="+tarMarker)
+			output, err := cmd.CombinedOutput()
+			exit, ok := err.(*exec.ExitError)
+			if !ok || exit.ExitCode() != 125 || !strings.Contains(string(output), tt.message) {
+				t.Fatalf("want exit 125 with %q; got %v\n%s", tt.message, err, output)
+			}
+			outputs, err := os.ReadFile(outputPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(string(outputs), "state=ACTION_ERROR\nexit-code=125\n") {
+				t.Fatalf("unexpected action outputs: %s", outputs)
+			}
+			if _, err := os.Stat(tarMarker); !os.IsNotExist(err) {
+				t.Fatalf("tar must not run for unverified inputs; stat error: %v", err)
+			}
+		})
 	}
 }
 

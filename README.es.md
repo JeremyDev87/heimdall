@@ -41,9 +41,9 @@ El workflow demuestra la igualdad de bytes entre los artefactos del draft y los 
 
 ## Reusable GitHub Action
 
-Cuando la Action se publique en GitHub Marketplace, usa la etiqueta inmutable `action-v0.1.0` que aparece en los ejemplos siguientes. Primero, extrae en `GITHUB_WORKSPACE` el código que controlas y quieres evaluar. La Action descarga el binario `v0.1.1` por HTTPS, verifica la suma de comprobación y el contenido del archivo comprimido, comprueba la versión y el commit del binario y ejecuta el manifiesto desde su ruta relativa al espacio de trabajo sin necesidad de instalar Go.
+La etiqueta publicada `action-v0.1.0` de estos ejemplos ejecuta el binario verificado `v0.1.1`. Primero, extrae en `GITHUB_WORKSPACE` el código que controlas y quieres evaluar. La Action ejecuta el manifiesto desde su ruta relativa al espacio de trabajo sin necesidad de instalar Go.
 
-Hasta entonces, puedes usar `JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74` para ejecutar el binario `v0.1.0`.
+Para una versión unificada, selecciona la etiqueta pública `vX.Y.Z` en [GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation) o fija el SHA completo del commit de esa etiqueta. La Action verifica la versión binaria inmutable correspondiente mediante la API pública de GitHub. Instala `jq` en los runners autohospedados que usen versiones unificadas.
 
 ```yaml
 - name: Evaluate trusted-local harness
