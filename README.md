@@ -43,7 +43,9 @@ The workflow proves byte equality between the draft artifacts and the assets upl
 
 The published `action-v0.1.0` tag in these examples runs the verified `v0.1.1` binary. Check out the target you control into `GITHUB_WORKSPACE` first. The Action runs the workspace-relative manifest without a Go installation.
 
-For a unified release, select its published `vX.Y.Z` tag from [GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation) or pin the full SHA of that tag's commit. The Action verifies the matching immutable binary release through the public GitHub API. Install `jq` on self-hosted runners that use unified releases.
+Use `action-v0.1.0` until the first unified release, `v0.1.2`, is published. The `v0.1.1` option on Marketplace is the standalone binary release. Using that tag in an Action workflow runs the older `v0.1.0` binary.
+
+Once `v0.1.2` is published, choose it or a later published unified tag from [GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation), or pin the full SHA of that tag's commit. On GitHub.com, the unified Action uses the job's automatic `GITHUB_TOKEN` only for GitHub API metadata requests when verifying the immutable binary release. Install `jq` on self-hosted runners that use unified releases.
 
 ```yaml
 - name: Evaluate trusted-local harness
@@ -78,9 +80,15 @@ This remains `trusted-local` execution, not a sandbox. The Action does not block
 
 ### Unified releases for maintainers
 
-1. Update `RELEASE_TAG` in `scripts/run-action.sh` in the release candidate PR. Verify the exact integrated commit and confirm the version is unused and newer than the current latest release. Obtain approval before creating and pushing the lightweight `vX.Y.Z` tag at that commit.
+1. Update `RELEASE_TAG` in `scripts/run-action.sh` in the release candidate PR. Verify the exact integrated commit and confirm the version is unused and newer than the current latest release. Record the candidate tag, commit SHA, and current latest release in the approval before creating and pushing the lightweight `vX.Y.Z` tag.
 2. The tag workflow creates a draft and verifies the uploaded bytes on Linux/X64 and macOS/ARM64. Obtain separate publication approval. One maintainer processes one candidate at a time. Immediately before publishing, use the job summary to recheck the draft ID, tag commit, asset IDs, sizes, SHA-256, and current latest release. Stop if anything changed or the candidate is no longer newer than the latest release.
 3. In the approved draft, select Marketplace publication and mark the release as latest. Verify the public release, Marketplace installation tag, and both runner platforms against the same commit.
+
+#### Recover a failed draft run
+
+1. Compare the failed run's event tag and SHA with the approved candidate, the current remote tag, and the default branch HEAD. Confirm immutable releases are still enabled and the latest release still matches the approval and is older than the candidate. Stop if any check fails or if the candidate was published.
+2. If `prepare-draft` failed after creating a draft, match the unpublished draft's release ID and tag to the failed run. Stop if the identity is uncertain. Obtain separate approval to discard that draft by its release ID, leaving the tag in place. Re-run the original workflow and confirm both platform checks pass before seeking publication approval.
+3. If only `verify-macos` failed after `prepare-draft` passed, keep the draft and rerun only `verify-macos` after confirming it can use the same verified workflow artifact and the draft assets still match the job summary. Confirm both platform checks pass before seeking publication approval.
 
 ## Build from source
 

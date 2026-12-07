@@ -43,7 +43,9 @@ Workflow는 hosted release run에서 draft artifact와 원격 업로드 asset의
 
 아래 예제의 공개 태그 `action-v0.1.0`은 검증된 `v0.1.1` 바이너리를 실행합니다. 먼저 직접 관리하는 대상을 `GITHUB_WORKSPACE`에 체크아웃하십시오. Action은 Go 설치 없이 작업 공간 기준 상대 경로의 매니페스트를 실행합니다.
 
-통합 릴리스는 [GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation)에서 공개된 `vX.Y.Z` 태그를 고르거나 그 태그 커밋의 전체 SHA를 고정하십시오. Action은 공개 GitHub API로 해당 버전의 불변 바이너리 릴리스를 검증합니다. 자체 운영 러너에서 통합 릴리스를 사용하려면 `jq`를 설치하십시오.
+첫 통합 릴리스 `v0.1.2`가 게시될 때까지 `action-v0.1.0`을 사용하십시오. Marketplace의 `v0.1.1`은 바이너리 전용 릴리스입니다. 워크플로의 Action에 이 태그를 지정하면 이전 바이너리 `v0.1.0`이 실행됩니다.
+
+`v0.1.2`가 게시되면 [GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation)에서 이 버전이나 이후 공개된 통합 태그를 선택하거나, 해당 태그 커밋의 전체 SHA를 고정하십시오. GitHub.com에서 통합 Action은 불변 바이너리 릴리스 검증에 필요한 GitHub API 메타데이터를 조회할 때만 작업에 자동 발급된 `GITHUB_TOKEN`을 사용합니다. 자체 운영 러너에서 통합 릴리스를 사용하려면 `jq`를 설치하십시오.
 
 ```yaml
 - name: Evaluate trusted-local harness
