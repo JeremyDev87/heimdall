@@ -40,9 +40,15 @@ runs:
       env:
         INPUT_MANIFEST: ${{ inputs.manifest }}
         ACTION_RELEASE_REF: ${{ github.action_ref }}
+        HEIMDALL_METADATA_TOKEN: ${{ github.server_url == 'https://github.com' && github.token || '' }}
         GITHUB_ACTION_PATH: ${{ github.action_path }}
         GITHUB_WORKSPACE: ${{ github.workspace }}
         RUNNER_TEMP: ${{ runner.temp }}
         RUNNER_OS: ${{ runner.os }}
         RUNNER_ARCH: ${{ runner.arch }}
-      run: bash "$GITHUB_ACTION_PATH/scripts/run-action.sh"
+      run: |
+        set +x
+        {
+          unset HEIMDALL_METADATA_TOKEN
+          exec bash "$GITHUB_ACTION_PATH/scripts/run-action.sh" --metadata-token-fd
+        } 3<<< "${HEIMDALL_METADATA_TOKEN:-}"

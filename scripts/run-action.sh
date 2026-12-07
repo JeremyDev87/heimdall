@@ -41,6 +41,24 @@ curl_https() {
     --tlsv1.2 --retry 2 --retry-max-time 120 --connect-timeout 15 --max-time 120 "$@"
 }
 
+fetch_release_metadata() {
+  local url="https://api.github.com/repos/$repository/$1"
+  if [ -z "${release_metadata_token:-}" ]; then
+    curl_https --max-time 30 "$url"
+    return
+  fi
+  printf 'Authorization: Bearer %s\n' "$release_metadata_token" |
+    curl_https --header @- --max-time 30 "$url"
+}
+
+# The composite step passes the token outside the inherited environment.
+unset HEIMDALL_METADATA_TOKEN release_metadata_token
+if [ "${1:-}" = --metadata-token-fd ]; then
+  IFS= read -r release_metadata_token <&3 || fail_action 'cannot read release metadata credential'
+  export -n release_metadata_token
+  exec 3<&-
+fi
+
 case "$runner_os/$runner_arch" in
   Linux/X64)
     asset="heimdall_${release_version}_linux_amd64.tar.gz"
@@ -81,9 +99,8 @@ case "$manifest_real" in
 esac
 
 command -v jq >/dev/null 2>&1 || fail_action 'jq is required to verify the release'
-api="https://api.github.com/repos/$repository"
 expected_sha=$(
-  curl_https --max-time 30 "$api/releases/tags/$RELEASE_TAG" |
+  fetch_release_metadata "releases/tags/$RELEASE_TAG" |
     jq -ers --arg tag "$RELEASE_TAG" --arg asset "$asset" '
       select(length == 1) | .[0]
       | select(.tag_name == $tag and .immutable == true and .draft == false and .prerelease == false)
@@ -94,13 +111,14 @@ expected_sha=$(
     '
 ) || fail_action "cannot verify immutable release metadata for $RELEASE_TAG"
 release_commit=$(
-  curl_https --max-time 30 "$api/git/ref/tags/$RELEASE_TAG" |
+  fetch_release_metadata "git/ref/tags/$RELEASE_TAG" |
     jq -ers --arg ref "refs/tags/$RELEASE_TAG" '
       select(length == 1) | .[0]
       | select(.ref == $ref and .object.type == "commit")
       | .object.sha | strings | select(test("\\A[0-9a-f]{40}\\z"))
     '
 ) || fail_action "cannot verify the commit for $RELEASE_TAG"
+unset release_metadata_token
 case "${ACTION_RELEASE_REF:-}" in
   ''|"$RELEASE_TAG"|"$release_commit") ;;
   *) fail_action "Action ref must be $RELEASE_TAG or its exact commit" ;;
