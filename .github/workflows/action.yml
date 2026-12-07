@@ -10,6 +10,7 @@ permissions:
 jobs:
   action-contract:
     env:
+      FIXTURE_REPOSITORY: JeremyDev87/heimdall
       FIXTURE_TAG: v0.1.1
       FIXTURE_COMMIT: de23765d85868d87c3a5ba9d45fe2cf8b59b6018
     strategy:
@@ -33,6 +34,8 @@ jobs:
           uname -sm
           test "$RUNNER_OS/$RUNNER_ARCH" = "$EXPECTED_TUPLE"
       - name: Prepare Action copy for the published binary fixture
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           fixture=.github/heimdall-action-fixture
@@ -41,6 +44,23 @@ jobs:
           pattern="^RELEASE_TAG='v[0-9]+\.[0-9]+\.[0-9]+'$"
           test "$(grep -Ec "$pattern" scripts/run-action.sh)" = 1
           sed -E "s/$pattern/RELEASE_TAG='$FIXTURE_TAG'/" scripts/run-action.sh > "$fixture/scripts/run-action.sh"
+
+          fixture_api=$(mktemp -d "$RUNNER_TEMP/heimdall-fixture-api.XXXXXX")
+          gh api "repos/$FIXTURE_REPOSITORY/releases/tags/$FIXTURE_TAG" > "$fixture_api/release.json"
+          gh api "repos/$FIXTURE_REPOSITORY/git/ref/tags/$FIXTURE_TAG" > "$fixture_api/ref.json"
+          cat > "$fixture_api/curl" <<'CURL'
+          #!/bin/bash
+          case "${@: -1}" in
+            "https://api.github.com/repos/$FIXTURE_REPOSITORY/releases/tags/$FIXTURE_TAG")
+              cat "${0%/*}/release.json" ;;
+            "https://api.github.com/repos/$FIXTURE_REPOSITORY/git/ref/tags/$FIXTURE_TAG")
+              cat "${0%/*}/ref.json" ;;
+            *) exec "$FIXTURE_REAL_CURL" "$@" ;;
+          esac
+          CURL
+          chmod +x "$fixture_api/curl"
+          printf 'FIXTURE_REAL_CURL=%s\n' "$(command -v curl)" >> "$GITHUB_ENV"
+          printf '%s\n' "$fixture_api" >> "$GITHUB_PATH"
       - id: pass
         name: PASS verdict and outputs
         uses: ./.github/heimdall-action-fixture
