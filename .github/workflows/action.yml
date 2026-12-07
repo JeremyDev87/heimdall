@@ -29,7 +29,7 @@ jobs:
           test "$RUNNER_OS/$RUNNER_ARCH" = "$EXPECTED_TUPLE"
       - id: pass
         name: PASS verdict and outputs
-        uses: ./
+        uses: JeremyDev87/heimdall@83ef488685116d41abff9e9323bc0d76956cf934
         with:
           manifest: fixtures/pass/eval.yaml
         continue-on-error: true
