@@ -6,7 +6,7 @@ Heimdall은 신뢰된 로컬 에이전트 하네스를 위한 **증거 우선·�
 
 > **기본 문서 언어:** 영어입니다. 이 파일은 영어 기본 README의 번역본입니다.
 >
-> **현재 상태:** Go MVP이며 immutable·checksum 검증 바이너리 release를 제공합니다. `v0.1.0`은 정확한 `main` commit [`1cc04368`](https://github.com/JeremyDev87/heimdall/commit/1cc04368aebe25d459cc65796855a9f3e9ce3338)을 대상으로 합니다. draft build, 원격 byte 비교, tokenless runtime, immutable publication gate는 [workflow run 30908286471](https://github.com/JeremyDev87/heimdall/actions/runs/30908286471)에서 통과했습니다.
+> **현재 상태:** Go MVP이며 immutable·checksum 검증 바이너리 release를 제공합니다. `v0.1.1`은 정확한 `main` commit [`de23765d`](https://github.com/JeremyDev87/heimdall/commit/de23765d85868d87c3a5ba9d45fe2cf8b59b6018)을 대상으로 합니다. draft build, 원격 byte 비교, tokenless runtime, immutable publication gate는 [workflow run 47747472582](https://github.com/JeremyDev87/heimdall/actions/runs/47747472582)에서 통과했습니다.
 
 ## 왜 Heimdall인가
 
@@ -16,37 +16,39 @@ Heimdall은 신뢰된 로컬 에이전트 하네스를 위한 **증거 우선·�
 
 ## Immutable 바이너리 release
 
-안정적인 배포 채널은 immutable [`v0.1.0` release](https://github.com/JeremyDev87/heimdall/releases/tag/v0.1.0)입니다. 정확히 다음 세 asset을 포함합니다.
+안정적인 배포 채널은 immutable [`v0.1.1` release](https://github.com/JeremyDev87/heimdall/releases/tag/v0.1.1)입니다. 정확히 다음 세 asset을 포함합니다.
 
-- `heimdall_0.1.0_linux_amd64.tar.gz`
-- `heimdall_0.1.0_darwin_arm64.tar.gz`
+- `heimdall_0.1.1_linux_amd64.tar.gz`
+- `heimdall_0.1.1_darwin_arm64.tar.gz`
 - `checksums.txt`
 
-각 archive에는 `heimdall`, `LICENSE`, `README.md`만 들어 있습니다. `v0.1.0`은 이 문서 갱신 전에 태그된 immutable release이므로 archive 안의 `README.md`는 태그 시점의 게시 전 snapshot이며 아직 binary release가 없다고 적혀 있습니다. 현재 release 안내의 기준은 default branch의 최신 README입니다.
+각 압축 파일에는 `heimdall`, `LICENSE`, `README.md`만 들어 있습니다. 포함된 README는 `v0.1.1` 태그 시점의 문서로, 이전 바이너리 릴리스인 `v0.1.0`을 설명합니다. 최신 설치 방법은 기본 브랜치의 README에서 확인하십시오.
 
 압축을 풀기 전에 checksum을 검증하고 runtime provenance를 확인하십시오.
 
 ```bash
-ARCHIVE=heimdall_0.1.0_darwin_arm64.tar.gz
-curl -fLO "https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/${ARCHIVE}"
-curl -fLO https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/checksums.txt
+ARCHIVE=heimdall_0.1.1_darwin_arm64.tar.gz
+curl -fLO "https://github.com/JeremyDev87/heimdall/releases/download/v0.1.1/${ARCHIVE}"
+curl -fLO https://github.com/JeremyDev87/heimdall/releases/download/v0.1.1/checksums.txt
 grep "  ${ARCHIVE}\$" checksums.txt | shasum -a 256 --check
 tar -xzf "${ARCHIVE}"
 ./heimdall version
 ```
 
-Linux amd64에서는 `ARCHIVE=heimdall_0.1.0_linux_amd64.tar.gz`로 설정하십시오. 출력된 version은 `0.1.0`, commit은 `1cc04368aebe25d459cc65796855a9f3e9ce3338`, `build_date`는 비어 있지 않아야 합니다.
+Linux amd64에서는 `ARCHIVE=heimdall_0.1.1_linux_amd64.tar.gz`로 설정하십시오. 출력된 version은 `0.1.1`, commit은 `de23765d85868d87c3a5ba9d45fe2cf8b59b6018`, `build_date`는 비어 있지 않아야 합니다.
 
 Workflow는 hosted release run에서 draft artifact와 원격 업로드 asset의 byte equality를 증명합니다. 다른 Go toolchain으로 만든 로컬 재빌드가 byte-identical하다는 보장은 없습니다. release의 권위는 published checksum입니다.
 
 ## Reusable GitHub Action
 
-Composite Action은 이동하는 branch나 tag가 아니라 정확한 commit으로 고정해 사용하십시오. owner-controlled target을 `GITHUB_WORKSPACE`에 checkout한 뒤 Action은 고정된 immutable `v0.1.0` binary를 HTTPS로 내려받아 archive checksum, member, version, commit을 검증하고 Go setup 없이 workspace-relative manifest를 실행합니다.
+GitHub Marketplace에 Action이 게시되면 아래 예제의 고정 태그 `action-v0.1.0`을 사용하십시오. 먼저 직접 관리하는 대상을 `GITHUB_WORKSPACE`에 체크아웃하십시오. Action은 HTTPS로 `v0.1.1` 바이너리를 내려받아 압축 파일의 체크섬과 구성 파일, 바이너리 버전과 커밋을 확인한 뒤 Go 설치 없이 작업 공간 기준 상대 경로의 매니페스트를 실행합니다.
+
+게시 전에는 `JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74`로 `v0.1.0` 바이너리를 실행할 수 있습니다.
 
 ```yaml
 - name: Evaluate trusted-local harness
   id: heimdall
-  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  uses: JeremyDev87/heimdall@action-v0.1.0
   with:
     manifest: .heimdall-eval.yaml
 ```
@@ -59,7 +61,7 @@ Action은 Heimdall verdict 의미를 그대로 보존합니다: `PASS=0`, `FAIL=
 - name: Evaluate and expose every verdict
   id: heimdall
   continue-on-error: true
-  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  uses: JeremyDev87/heimdall@action-v0.1.0
   with:
     manifest: .heimdall-eval.yaml
 - name: Enforce Heimdall verdict
@@ -206,7 +208,7 @@ templates/           embedded onboarding scaffold template
 
 ## License와 distribution 경계
 
-Heimdall source code는 [MIT License](LICENSE)입니다. immutable `v0.1.0` binary release는 별도의 checksum 검증 distribution artifact입니다. source reuse, binary redistribution, stable installation channel 주장을 서로 혼동하지 마십시오.
+Heimdall source code는 [MIT License](LICENSE)입니다. immutable `v0.1.1` binary release는 별도의 checksum 검증 distribution artifact입니다. source reuse, binary redistribution, stable installation channel 주장을 서로 혼동하지 마십시오.
 
 ## Deferred work
 

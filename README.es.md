@@ -6,7 +6,7 @@ Heimdall es un evaluador **determinista y basado primero en evidencia** para har
 
 > **Idioma predeterminado de la documentación:** inglés. Este archivo es una traducción del README predeterminado en inglés.
 >
-> **Estado actual:** Go MVP con una release binaria inmutable y verificada mediante checksum. `v0.1.0` apunta exactamente al commit [`1cc04368`](https://github.com/JeremyDev87/heimdall/commit/1cc04368aebe25d459cc65796855a9f3e9ce3338) de `main`. Los gates de draft build, comparación de bytes remotos, runtime sin token y publicación inmutable pasaron en [workflow run 30908286471](https://github.com/JeremyDev87/heimdall/actions/runs/30908286471).
+> **Estado actual:** Go MVP con una release binaria inmutable y verificada mediante checksum. `v0.1.1` apunta exactamente al commit [`de23765d`](https://github.com/JeremyDev87/heimdall/commit/de23765d85868d87c3a5ba9d45fe2cf8b59b6018) de `main`. Los gates de draft build, comparación de bytes remotos, runtime sin token y publicación inmutable pasaron en [workflow run 47747472582](https://github.com/JeremyDev87/heimdall/actions/runs/47747472582).
 
 ## Por qué Heimdall
 
@@ -16,37 +16,39 @@ La ruta de autoridad es determinista. Este repositorio no contiene un LLM grader
 
 ## Release binaria inmutable
 
-El canal estable de distribución es la [`release v0.1.0` inmutable](https://github.com/JeremyDev87/heimdall/releases/tag/v0.1.0). Contiene exactamente estos tres assets:
+El canal estable de distribución es la [`release v0.1.1` inmutable](https://github.com/JeremyDev87/heimdall/releases/tag/v0.1.1). Contiene exactamente estos tres assets:
 
-- `heimdall_0.1.0_linux_amd64.tar.gz`
-- `heimdall_0.1.0_darwin_arm64.tar.gz`
+- `heimdall_0.1.1_linux_amd64.tar.gz`
+- `heimdall_0.1.1_darwin_arm64.tar.gz`
 - `checksums.txt`
 
-Cada archive contiene únicamente `heimdall`, `LICENSE` y `README.md`. Como `v0.1.0` es una release inmutable etiquetada antes de esta actualización documental, el `README.md` incluido es la instantánea previa a la publicación del momento del tag y todavía indica que no existe una release binaria. La guía vigente de la release es el README más reciente de la default branch.
+Cada archivo comprimido contiene únicamente `heimdall`, `LICENSE` y `README.md`. El README incluido corresponde al código de la etiqueta `v0.1.1` y describe la versión binaria anterior, `v0.1.0`. Consulta el README de la rama predeterminada para ver las instrucciones de instalación vigentes.
 
 Verifica el checksum antes de extraer y después comprueba la provenance del runtime:
 
 ```bash
-ARCHIVE=heimdall_0.1.0_darwin_arm64.tar.gz
-curl -fLO "https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/${ARCHIVE}"
-curl -fLO https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/checksums.txt
+ARCHIVE=heimdall_0.1.1_darwin_arm64.tar.gz
+curl -fLO "https://github.com/JeremyDev87/heimdall/releases/download/v0.1.1/${ARCHIVE}"
+curl -fLO https://github.com/JeremyDev87/heimdall/releases/download/v0.1.1/checksums.txt
 grep "  ${ARCHIVE}\$" checksums.txt | shasum -a 256 --check
 tar -xzf "${ARCHIVE}"
 ./heimdall version
 ```
 
-En Linux amd64 usa `ARCHIVE=heimdall_0.1.0_linux_amd64.tar.gz` en su lugar. La versión debe ser `0.1.0`, el commit debe ser `1cc04368aebe25d459cc65796855a9f3e9ce3338` y `build_date` debe estar presente.
+En Linux amd64 usa `ARCHIVE=heimdall_0.1.1_linux_amd64.tar.gz` en su lugar. La versión debe ser `0.1.1`, el commit debe ser `de23765d85868d87c3a5ba9d45fe2cf8b59b6018` y `build_date` debe estar presente.
 
 El workflow demuestra la igualdad de bytes entre los artefactos del draft y los assets subidos por ese release run hosted. No se promete que una reconstrucción local con otro Go toolchain sea byte-identical; la autoridad de la release es el checksum publicado.
 
 ## Reusable GitHub Action
 
-Fija la composite Action a un commit exacto, no a una branch o tag mutable. Después de hacer checkout del target controlado por el propietario en `GITHUB_WORKSPACE`, la Action descarga por HTTPS el binary inmutable y fijo `v0.1.0`, verifica el checksum, los members del archive, la version y el commit, y ejecuta el manifest relativo al workspace sin requerir Go setup.
+Cuando la Action se publique en GitHub Marketplace, usa la etiqueta inmutable `action-v0.1.0` que aparece en los ejemplos siguientes. Primero, extrae en `GITHUB_WORKSPACE` el código que controlas y quieres evaluar. La Action descarga el binario `v0.1.1` por HTTPS, verifica la suma de comprobación y el contenido del archivo comprimido, comprueba la versión y el commit del binario y ejecuta el manifiesto desde su ruta relativa al espacio de trabajo sin necesidad de instalar Go.
+
+Hasta entonces, puedes usar `JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74` para ejecutar el binario `v0.1.0`.
 
 ```yaml
 - name: Evaluate trusted-local harness
   id: heimdall
-  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  uses: JeremyDev87/heimdall@action-v0.1.0
   with:
     manifest: .heimdall-eval.yaml
 ```
@@ -59,7 +61,7 @@ La Action conserva la semántica de los verdicts de Heimdall: `PASS=0`, `FAIL=1`
 - name: Evaluate and expose every verdict
   id: heimdall
   continue-on-error: true
-  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  uses: JeremyDev87/heimdall@action-v0.1.0
   with:
     manifest: .heimdall-eval.yaml
 - name: Enforce Heimdall verdict
@@ -206,7 +208,7 @@ templates/           templates embedded del onboarding scaffold
 
 ## License y límite de distribución
 
-El código fuente de Heimdall usa la [MIT License](LICENSE). La release binaria inmutable `v0.1.0` es un artefacto de distribución separado y verificado mediante checksum. No confundas la reutilización del código fuente, la redistribución binaria y las afirmaciones sobre un canal estable de instalación.
+El código fuente de Heimdall usa la [MIT License](LICENSE). La release binaria inmutable `v0.1.1` es un artefacto de distribución separado y verificado mediante checksum. No confundas la reutilización del código fuente, la redistribución binaria y las afirmaciones sobre un canal estable de instalación.
 
 ## Trabajo pendiente
 

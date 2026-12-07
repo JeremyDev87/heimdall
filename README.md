@@ -6,7 +6,7 @@ Heimdall is an evidence-first, deterministic evaluator for trusted-local agent h
 
 > **Default documentation language:** English. The other files are translations of this document.
 >
-> **Current status:** Go MVP with an immutable, checksum-verified binary release. `v0.1.0` targets the exact `main` commit [`1cc04368`](https://github.com/JeremyDev87/heimdall/commit/1cc04368aebe25d459cc65796855a9f3e9ce3338). The release workflow passed its draft-build, remote byte-compare, tokenless runtime, and immutable-publication gates in [run 30908286471](https://github.com/JeremyDev87/heimdall/actions/runs/30908286471).
+> **Current status:** Go MVP with an immutable, checksum-verified binary release. `v0.1.1` targets the exact `main` commit [`de23765d`](https://github.com/JeremyDev87/heimdall/commit/de23765d85868d87c3a5ba9d45fe2cf8b59b6018). The release workflow passed its draft-build, remote byte-compare, tokenless runtime, and immutable-publication gates in [run 47747472582](https://github.com/JeremyDev87/heimdall/actions/runs/47747472582).
 
 ## Why Heimdall
 
@@ -16,37 +16,39 @@ The authoritative path is deterministic. This repository does not contain an LLM
 
 ## Immutable binary release
 
-The stable distribution channel is the immutable [`v0.1.0` release](https://github.com/JeremyDev87/heimdall/releases/tag/v0.1.0). It contains exactly:
+The stable distribution channel is the immutable [`v0.1.1` release](https://github.com/JeremyDev87/heimdall/releases/tag/v0.1.1). It contains exactly:
 
-- `heimdall_0.1.0_linux_amd64.tar.gz`
-- `heimdall_0.1.0_darwin_arm64.tar.gz`
+- `heimdall_0.1.1_linux_amd64.tar.gz`
+- `heimdall_0.1.1_darwin_arm64.tar.gz`
 - `checksums.txt`
 
-Each archive contains only `heimdall`, `LICENSE`, and `README.md`. Because `v0.1.0` was tagged before this documentation update and is immutable, the archived `README.md` is the tag-time pre-publication snapshot and still says that no binary release exists. Use the latest default-branch README as the current release guide.
+Each archive contains only `heimdall`, `LICENSE`, and `README.md`. The archived README reflects the source at the `v0.1.1` tag and describes the previous binary release, `v0.1.0`. See the README on the default branch for current installation instructions.
 
 Verify the checksum before extracting, then verify runtime provenance:
 
 ```bash
-ARCHIVE=heimdall_0.1.0_darwin_arm64.tar.gz
-curl -fLO "https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/${ARCHIVE}"
-curl -fLO https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/checksums.txt
+ARCHIVE=heimdall_0.1.1_darwin_arm64.tar.gz
+curl -fLO "https://github.com/JeremyDev87/heimdall/releases/download/v0.1.1/${ARCHIVE}"
+curl -fLO https://github.com/JeremyDev87/heimdall/releases/download/v0.1.1/checksums.txt
 grep "  ${ARCHIVE}\$" checksums.txt | shasum -a 256 --check
 tar -xzf "${ARCHIVE}"
 ./heimdall version
 ```
 
-For Linux amd64, set `ARCHIVE=heimdall_0.1.0_linux_amd64.tar.gz` instead. The reported version must be `0.1.0`, the commit must be `1cc04368aebe25d459cc65796855a9f3e9ce3338`, and `build_date` must be present.
+For Linux amd64, set `ARCHIVE=heimdall_0.1.1_linux_amd64.tar.gz` instead. The reported version must be `0.1.1`, the commit must be `de23765d85868d87c3a5ba9d45fe2cf8b59b6018`, and `build_date` must be present.
 
 The workflow proves byte equality between the draft artifacts and the assets uploaded by that hosted release run. A local rebuild made with a different Go toolchain is not promised to be byte-identical; use the published checksums as the release authority.
 
 ## Reusable GitHub Action
 
-Use the composite Action from an exact commit, not a moving branch or tag. After checking out the owner-controlled target into `GITHUB_WORKSPACE`, it downloads the fixed immutable `v0.1.0` binary over HTTPS, verifies the archive checksum, members, version, and commit, then runs the workspace-relative manifest without requiring Go setup.
+Once the Action is published on GitHub Marketplace, use the immutable `action-v0.1.0` tag shown in the examples below. Check out the target you control into `GITHUB_WORKSPACE` first. The Action downloads the `v0.1.1` binary over HTTPS, verifies the archive checksum and contents and the binary version and commit, then runs the workspace-relative manifest without a Go installation.
+
+Until then, use `JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74` to run the `v0.1.0` binary.
 
 ```yaml
 - name: Evaluate trusted-local harness
   id: heimdall
-  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  uses: JeremyDev87/heimdall@action-v0.1.0
   with:
     manifest: .heimdall-eval.yaml
 ```
@@ -59,7 +61,7 @@ The Action preserves Heimdall verdict semantics: `PASS=0`, `FAIL=1`, `BLOCKED=2`
 - name: Evaluate and expose every verdict
   id: heimdall
   continue-on-error: true
-  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  uses: JeremyDev87/heimdall@action-v0.1.0
   with:
     manifest: .heimdall-eval.yaml
 - name: Enforce Heimdall verdict
@@ -206,7 +208,7 @@ templates/           embedded onboarding scaffold templates
 
 ## License and distribution boundary
 
-Heimdall source code is licensed under the [MIT License](LICENSE). The immutable `v0.1.0` binary release is a separate, checksum-verified distribution artifact. Source reuse, binary redistribution, and stable installation-channel claims must not be conflated.
+Heimdall source code is licensed under the [MIT License](LICENSE). The immutable `v0.1.1` binary release is a separate, checksum-verified distribution artifact. Source reuse, binary redistribution, and stable installation-channel claims must not be conflated.
 
 ## Deferred work
 

@@ -6,7 +6,7 @@ Heimdall は、信頼されたローカル agent harness のための**証拠優
 
 > **既定の文書言語:** 英語です。このファイルは英語版の既定 README の翻訳です。
 >
-> **現在の状態:** Go MVP で、immutable かつ checksum 検証済みの binary release を提供しています。`v0.1.0` は `main` の正確な commit [`1cc04368`](https://github.com/JeremyDev87/heimdall/commit/1cc04368aebe25d459cc65796855a9f3e9ce3338) を対象にします。draft build、remote byte 比較、tokenless runtime、immutable publication gate は [workflow run 30908286471](https://github.com/JeremyDev87/heimdall/actions/runs/30908286471) で成功しました。
+> **現在の状態:** Go MVP で、immutable かつ checksum 検証済みの binary release を提供しています。`v0.1.1` は `main` の正確な commit [`de23765d`](https://github.com/JeremyDev87/heimdall/commit/de23765d85868d87c3a5ba9d45fe2cf8b59b6018) を対象にします。draft build、remote byte 比較、tokenless runtime、immutable publication gate は [workflow run 47747472582](https://github.com/JeremyDev87/heimdall/actions/runs/47747472582) で成功しました。
 
 ## なぜ Heimdall なのか
 
@@ -16,37 +16,39 @@ agent や harness が `PASS`、`approved`、`read_only` と報告しても、そ
 
 ## Immutable binary release
 
-安定した配布チャネルは immutable な [`v0.1.0` release](https://github.com/JeremyDev87/heimdall/releases/tag/v0.1.0) です。asset は次の3つだけです。
+安定した配布チャネルは immutable な [`v0.1.1` release](https://github.com/JeremyDev87/heimdall/releases/tag/v0.1.1) です。asset は次の3つだけです。
 
-- `heimdall_0.1.0_linux_amd64.tar.gz`
-- `heimdall_0.1.0_darwin_arm64.tar.gz`
+- `heimdall_0.1.1_linux_amd64.tar.gz`
+- `heimdall_0.1.1_darwin_arm64.tar.gz`
 - `checksums.txt`
 
-各 archive には `heimdall`、`LICENSE`、`README.md` だけが含まれます。`v0.1.0` はこの文書更新前にタグ付けされた immutable release のため、archive 内の `README.md` はタグ時点の公開前 snapshot であり、binary release はまだ存在しないと記載されています。現在の release 案内は default branch の最新 README を正とします。
+各アーカイブには `heimdall`、`LICENSE`、`README.md` だけが含まれます。同梱の README は `v0.1.1` タグ時点の文書で、ひとつ前のバイナリリリース `v0.1.0` について説明しています。最新のインストール手順はデフォルトブランチの README を参照してください。
 
 展開前に checksum を検証し、その後 runtime provenance を確認してください。
 
 ```bash
-ARCHIVE=heimdall_0.1.0_darwin_arm64.tar.gz
-curl -fLO "https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/${ARCHIVE}"
-curl -fLO https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/checksums.txt
+ARCHIVE=heimdall_0.1.1_darwin_arm64.tar.gz
+curl -fLO "https://github.com/JeremyDev87/heimdall/releases/download/v0.1.1/${ARCHIVE}"
+curl -fLO https://github.com/JeremyDev87/heimdall/releases/download/v0.1.1/checksums.txt
 grep "  ${ARCHIVE}\$" checksums.txt | shasum -a 256 --check
 tar -xzf "${ARCHIVE}"
 ./heimdall version
 ```
 
-Linux amd64 では `ARCHIVE=heimdall_0.1.0_linux_amd64.tar.gz` に設定してください。表示される version は `0.1.0`、commit は `1cc04368aebe25d459cc65796855a9f3e9ce3338`、`build_date` は存在していなければなりません。
+Linux amd64 では `ARCHIVE=heimdall_0.1.1_linux_amd64.tar.gz` に設定してください。表示される version は `0.1.1`、commit は `de23765d85868d87c3a5ba9d45fe2cf8b59b6018`、`build_date` は存在していなければなりません。
 
 workflow は hosted release run における draft artifact と remote asset の byte equality を証明します。異なる Go toolchain で作ったローカル再ビルドが byte-identical になる保証はありません。release の権威は公開 checksum です。
 
 ## Reusable GitHub Action
 
-Composite Action は移動する branch や tag ではなく、正確な commit に固定してください。owner-controlled target を `GITHUB_WORKSPACE` に checkout した後、Action は固定された immutable `v0.1.0` binary を HTTPS でダウンロードし、archive checksum、member、version、commit を検証してから、Go setup なしで workspace-relative manifest を実行します。
+GitHub Marketplace で Action が公開されたら、以下の例にある固定タグ `action-v0.1.0` を使用してください。まず、自分で管理する対象を `GITHUB_WORKSPACE` にチェックアウトします。Action は HTTPS で `v0.1.1` バイナリをダウンロードし、アーカイブのチェックサムと内容、バイナリのバージョンとコミットを検証してから、ワークスペースからの相対パスで指定したマニフェストを実行します。Go のインストールは不要です。
+
+公開までは `JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74` で `v0.1.0` バイナリを実行できます。
 
 ```yaml
 - name: Evaluate trusted-local harness
   id: heimdall
-  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  uses: JeremyDev87/heimdall@action-v0.1.0
   with:
     manifest: .heimdall-eval.yaml
 ```
@@ -59,7 +61,7 @@ Action は Heimdall の verdict semantics を維持します: `PASS=0`、`FAIL=1
 - name: Evaluate and expose every verdict
   id: heimdall
   continue-on-error: true
-  uses: JeremyDev87/heimdall@7acd9ec1166c9bd96810075bae58f1ba09dade74
+  uses: JeremyDev87/heimdall@action-v0.1.0
   with:
     manifest: .heimdall-eval.yaml
 - name: Enforce Heimdall verdict
@@ -206,7 +208,7 @@ templates/           embedded onboarding scaffold template
 
 ## License と distribution 境界
 
-Heimdall source code は [MIT License](LICENSE) です。immutable `v0.1.0` binary release は別の checksum 検証済み distribution artifact です。source reuse、binary redistribution、stable installation channel の主張を混同しないでください。
+Heimdall source code は [MIT License](LICENSE) です。immutable `v0.1.1` binary release は別の checksum 検証済み distribution artifact です。source reuse、binary redistribution、stable installation channel の主張を混同しないでください。
 
 ## 今後の作業
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-RELEASE_VERSION='0.1.0'
-RELEASE_COMMIT='1cc04368aebe25d459cc65796855a9f3e9ce3338'
-LINUX_SHA='55700942cfec80c2c00f3a21c0c0ad3bb4fe5b8d09ef5f362b7b9f8a3acc2957'
-DARWIN_SHA='883a564c95b58117d6803ea058ea54a11cfac19b2af17044c26306b40fc218db'
+RELEASE_VERSION='0.1.1'
+RELEASE_COMMIT='de23765d85868d87c3a5ba9d45fe2cf8b59b6018'
+LINUX_SHA='79aa123bc15833c3a7d65578f35420980d4e2f8e8516d10dccc96ca26da74b4c'
+DARWIN_SHA='a3050571cd3c0f313b15649a291f495017c94c4eb351f3e164d6edeb661864b9'
 
 output_file=${GITHUB_OUTPUT:-}
 runner_temp=${RUNNER_TEMP:-}
@@ -82,10 +82,10 @@ install_dir=$(mktemp -d "$runner_temp/heimdall-action.XXXXXX") || fail_action 'c
 artifacts_dir=$(mktemp -d "$runner_temp/heimdall-artifacts.XXXXXX") || fail_action 'cannot create private artifacts directory'
 archive="$install_dir/$asset"
 binary="$install_dir/heimdall"
-url="https://github.com/JeremyDev87/heimdall/releases/download/v0.1.0/$asset"
+url="https://github.com/JeremyDev87/heimdall/releases/download/v${RELEASE_VERSION}/$asset"
 
 if ! curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 2 --connect-timeout 15 --max-time 120 -o "$archive" "$url"; then
-  fail_action 'fixed v0.1.0 release download failed'
+  fail_action "fixed v${RELEASE_VERSION} release download failed"
 fi
 
 if command -v sha256sum >/dev/null 2>&1; then
@@ -104,7 +104,7 @@ fi
 [ -x "$binary" ] || fail_action 'release binary is missing or not executable'
 
 version_json=$("$binary" version 2>/dev/null) || fail_action 'release binary version command failed'
-printf '%s' "$version_json" | grep -F '"version":"0.1.0"' >/dev/null || fail_action 'release binary version mismatch'
+printf '%s' "$version_json" | grep -F "\"version\":\"$RELEASE_VERSION\"" >/dev/null || fail_action 'release binary version mismatch'
 printf '%s' "$version_json" | grep -F "\"commit\":\"$RELEASE_COMMIT\"" >/dev/null || fail_action 'release binary commit mismatch'
 printf '%s' "$version_json" | grep -Eq '"build_date":"[^"]+"' || fail_action 'release binary build date is missing'
 binary_version=$RELEASE_VERSION
