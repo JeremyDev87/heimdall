@@ -43,7 +43,9 @@ workflow 证明 hosted release run 中 draft artifact 与远程上传 asset 的 
 
 以下示例使用已发布的标签 `action-v0.1.0`，运行经过验证的 `v0.1.1` 二进制文件。请先将你控制的目标代码检出到 `GITHUB_WORKSPACE`。Action 运行由工作区相对路径指定的清单，无需安装 Go。
 
-使用统一发行版时，请在 [GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation) 选择已发布的 `vX.Y.Z` 标签，或固定该标签对应提交的完整 SHA。Action 通过 GitHub 公共 API 验证匹配的不可变二进制发行版。使用统一发行版的自托管运行器须安装 `jq`。
+在首个统一发行版 `v0.1.2` 发布之前，请使用 `action-v0.1.0`。Marketplace 中的 `v0.1.1` 对应单独发布的二进制版本。在工作流中将该标签用于 Action 时，会运行旧版二进制文件 `v0.1.0`。
+
+`v0.1.2` 发布后，请在 [GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation) 选择该版本或后续已发布的统一标签，也可以固定标签对应提交的完整 SHA。在 GitHub.com 上，统一版 Action 仅在验证不可变二进制发行版、向 GitHub API 查询元数据时使用作业自动获取的 `GITHUB_TOKEN`。使用统一发行版的自托管运行器须安装 `jq`。
 
 ```yaml
 - name: Evaluate trusted-local harness

@@ -43,7 +43,9 @@ workflow は hosted release run における draft artifact と remote asset の
 
 以下の例の公開タグ `action-v0.1.0` は検証済みの `v0.1.1` バイナリを実行します。まず、自分で管理する対象を `GITHUB_WORKSPACE` にチェックアウトします。Action はワークスペースからの相対パスで指定したマニフェストを実行します。Go のインストールは不要です。
 
-統合リリースを使う場合は、[GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation) で公開済みの `vX.Y.Z` タグを選ぶか、そのタグのコミットの完全な SHA を指定してください。Action は GitHub の公開 API で対応する不変のバイナリリリースを検証します。セルフホストランナーで統合リリースを実行するには `jq` をインストールしてください。
+最初の統合リリース `v0.1.2` が公開されるまでは、`action-v0.1.0` を使ってください。Marketplace の `v0.1.1` はバイナリ単体のリリースです。ワークフローで Action にこのタグを指定すると、以前のバイナリ `v0.1.0` が実行されます。
+
+`v0.1.2` が公開されたら、[GitHub Marketplace](https://github.com/marketplace/actions/heimdall-trusted-local-evaluation) でそのバージョンか、後続の公開済み統合タグを選んでください。タグが指すコミットの完全な SHA も指定できます。GitHub.com では、統合 Action は不変のバイナリリリースを検証するために GitHub API からメタデータを取得するときだけ、ジョブに自動発行される `GITHUB_TOKEN` を使います。セルフホストランナーで統合リリースを実行するには `jq` をインストールしてください。
 
 ```yaml
 - name: Evaluate trusted-local harness
