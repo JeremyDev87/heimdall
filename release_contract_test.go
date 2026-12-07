@@ -67,7 +67,9 @@ type workflowJob struct {
 }
 
 type workflowStep struct {
-	Uses string `yaml:"uses"`
+	Uses string            `yaml:"uses"`
+	Run  string            `yaml:"run"`
+	Env  map[string]string `yaml:"env"`
 }
 
 type workflowUse struct {
@@ -184,12 +186,33 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		t.Fatal("macOS verification must consume the prepared draft assets")
 	}
 	if !slices.ContainsFunc(workflow.Jobs["prepare-draft"].Steps, func(step workflowStep) bool {
+		return step.Uses == "goreleaser/goreleaser-action@"+goreleaserSHA &&
+			step.Env["GORELEASER_CURRENT_TAG"] == "${{ steps.release-gate.outputs.verified-tag }}"
+	}) {
+		t.Fatal("GoReleaser must build the tag accepted by the release gate")
+	}
+	if !slices.ContainsFunc(workflow.Jobs["prepare-draft"].Steps, func(step workflowStep) bool {
 		return step.Uses == "actions/upload-artifact@"+uploadSHA
 	}) || !slices.ContainsFunc(workflow.Jobs["verify-macos"].Steps, func(step workflowStep) bool {
 		return step.Uses == "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
 	}) {
 		t.Fatal("draft jobs must hand off verified assets through SHA-pinned actions")
 	}
+	for _, job := range []string{"prepare-draft", "verify-macos"} {
+		if !slices.ContainsFunc(workflow.Jobs[job].Steps, runsFullDraftVerification) {
+			t.Errorf("%s must run full verification on the downloaded draft assets", job)
+		}
+	}
+}
+
+func runsFullDraftVerification(step workflowStep) bool {
+	want := []string{"bash", "scripts/verify-release.sh", `"$RUNNER_TEMP/heimdall-draft-assets"`, `"$GITHUB_REF_NAME"`, `"$GITHUB_SHA"`, "full"}
+	for line := range strings.SplitSeq(strings.ReplaceAll(step.Run, "\\\n", " "), "\n") {
+		if slices.Equal(strings.Fields(line), want) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestSnapshotPackagingCIContract(t *testing.T) {
