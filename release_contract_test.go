@@ -57,13 +57,15 @@ type goreleaserConfig struct {
 }
 
 type workflowConfig struct {
+	Env  map[string]string      `yaml:"env"`
 	Jobs map[string]workflowJob `yaml:"jobs"`
 }
 
 type workflowJob struct {
-	Uses  string         `yaml:"uses"`
-	Needs yaml.Node      `yaml:"needs"`
-	Steps []workflowStep `yaml:"steps"`
+	Uses  string            `yaml:"uses"`
+	Needs yaml.Node         `yaml:"needs"`
+	Env   map[string]string `yaml:"env"`
+	Steps []workflowStep    `yaml:"steps"`
 }
 
 type workflowStep struct {
@@ -198,9 +200,28 @@ func TestReleaseWorkflowContract(t *testing.T) {
 	}) {
 		t.Fatal("draft jobs must hand off verified assets through SHA-pinned actions")
 	}
-	for _, job := range []string{"prepare-draft", "verify-macos"} {
-		if !slices.ContainsFunc(workflow.Jobs[job].Steps, runsFullDraftVerification) {
-			t.Errorf("%s must run full verification on the downloaded draft assets", job)
+	assertTokenlessReleaseEnvironment(t, "release workflow", workflow.Env)
+	for _, name := range []string{"prepare-draft", "verify-macos"} {
+		job := workflow.Jobs[name]
+		assertTokenlessReleaseEnvironment(t, name+" job", job.Env)
+		found := false
+		for _, step := range job.Steps {
+			if runsFullDraftVerification(step) {
+				found = true
+				assertTokenlessReleaseEnvironment(t, name+" full draft verification step", step.Env)
+			}
+		}
+		if !found {
+			t.Errorf("%s must run full verification on the downloaded draft assets", name)
+		}
+	}
+}
+
+func assertTokenlessReleaseEnvironment(t *testing.T, scope string, env map[string]string) {
+	t.Helper()
+	for _, token := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
+		if env[token] != "" {
+			t.Errorf("%s must not provide %s to full draft verification", scope, token)
 		}
 	}
 }
