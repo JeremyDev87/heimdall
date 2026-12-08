@@ -81,8 +81,8 @@ This remains `trusted-local` execution, not a sandbox. The Action does not block
 ### Unified releases for maintainers
 
 1. Update `RELEASE_TAG` in `scripts/run-action.sh` in the release candidate PR. Verify the exact integrated commit and confirm the version is unused and newer than the current latest release. Record the candidate tag, commit SHA, and current latest release in the approval before creating and pushing the lightweight `vX.Y.Z` tag.
-2. The tag workflow creates a draft and verifies the uploaded bytes on Linux/X64 and macOS/ARM64. Obtain separate publication approval. One maintainer processes one candidate at a time. Immediately before publishing, use the job summary to recheck the draft ID, tag commit, asset IDs, sizes, SHA-256, and current latest release. Stop if anything changed or the candidate is no longer newer than the latest release.
-3. In the approved draft, select Marketplace publication and mark the release as latest. Verify the public release, Marketplace installation tag, and both runner platforms against the same commit.
+2. The tag workflow creates a draft and verifies the uploaded bytes on Linux/X64 and macOS/ARM64. Obtain separate publication approval. One maintainer processes one candidate at a time. Immediately before publishing, confirm that release immutability is enabled in the repository settings. Use the job summary to recheck the draft ID, tag commit, asset IDs, sizes, SHA-256, and current latest release. Stop if immutability cannot be confirmed, anything changed, or the candidate is no longer newer than the latest release.
+3. In the approved draft, select Marketplace publication and mark the release as latest. Check that the public GitHub API response for the published tag reports `immutable: true` before marking publication as successful. Verify the public release, Marketplace installation tag, and both runner platforms against the same commit.
 
 #### Recover a failed draft run
 
