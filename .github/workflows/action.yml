@@ -146,3 +146,49 @@ jobs:
           test "$EXIT_CODE" = 2
           test -z "$EVIDENCE_DIGEST"
           test -z "$REPORT_DIGEST"
+
+  marketplace-consumer-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            tuple: Linux/X64
+          - runner: macos-15
+            tuple: macOS/ARM64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 2278f65f00d7255cba350567ac01c7218187df28
+          persist-credentials: false
+      - name: Verify native runner platform
+        env:
+          EXPECTED_TUPLE: ${{ matrix.tuple }}
+        run: test "$RUNNER_OS/$RUNNER_ARCH" = "$EXPECTED_TUPLE"
+      - id: by_tag
+        name: Evaluate via the Marketplace version
+        uses: JeremyDev87/heimdall@v0.1.2
+        with:
+          manifest: fixtures/pass/eval.yaml
+      - id: by_sha
+        name: Evaluate via the exact release commit
+        uses: JeremyDev87/heimdall@2278f65f00d7255cba350567ac01c7218187df28
+        with:
+          manifest: fixtures/pass/eval.yaml
+      - name: Assert both public refs ran the same published binary
+        env:
+          EXPECTED_COMMIT: 2278f65f00d7255cba350567ac01c7218187df28
+          TAG_STATE: ${{ steps.by_tag.outputs.state }}
+          TAG_EXIT_CODE: ${{ steps.by_tag.outputs['exit-code'] }}
+          TAG_VERSION: ${{ steps.by_tag.outputs['binary-version'] }}
+          TAG_COMMIT: ${{ steps.by_tag.outputs['binary-commit'] }}
+          SHA_STATE: ${{ steps.by_sha.outputs.state }}
+          SHA_EXIT_CODE: ${{ steps.by_sha.outputs['exit-code'] }}
+          SHA_VERSION: ${{ steps.by_sha.outputs['binary-version'] }}
+          SHA_COMMIT: ${{ steps.by_sha.outputs['binary-commit'] }}
+        run: |
+          set -euo pipefail
+          test "$TAG_STATE/$TAG_EXIT_CODE/$TAG_VERSION/$TAG_COMMIT" = "PASS/0/0.1.2/$EXPECTED_COMMIT"
+          test "$SHA_STATE/$SHA_EXIT_CODE/$SHA_VERSION/$SHA_COMMIT" = "PASS/0/0.1.2/$EXPECTED_COMMIT"
+          printf 'Both public refs ran v%s at %s on %s/%s\n' "$TAG_VERSION" "$TAG_COMMIT" "$RUNNER_OS" "$RUNNER_ARCH"
